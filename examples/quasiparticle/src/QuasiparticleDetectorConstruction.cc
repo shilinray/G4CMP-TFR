@@ -3,75 +3,69 @@
  * License version 3 or later. See G4CMP/LICENSE for the full license. *
 \***********************************************************************/
 
-// lQPD -- G4CMP-TFR (BogoliubovQP physics) version
+// SQUATprim -- SQUAT built from analytic solids (no STL), G4CMP-TFR version
 //
-// Port of G4CMP/examples/RISQTutorial/src/RISQTutorialDetectorConstruction_lQPD.cc
-// (same adaptation as QuasiparticleDetectorConstruction.cc, the lQPD_Nb
-// version; the only geometric difference is that this chip has NO Nb
-// backplane).
+// Same SQUAT as QuasiparticleDetectorConstruction_SQUAT.cc, but the five STL
+// parts (single_squat_BE1..5.STL) are replaced by G4Box / G4ExtrudedSolid
+// volumes whose outlines were read from the STL files, the way
+// QuasiparticleDetectorConstruction.cc (lQPD) builds its pattern. Films are
+// placed exactly on the Si surface and exactly touch each other (no
+// overlapping sibling volumes). Build it with
+//   cmake -DQUASIPARTICLE_GEOMETRY=SQUATprim ...
+// (all QuasiparticleDetectorConstruction*.cc files implement the same class,
+// so only one of them is ever compiled).
 //
-// This is the default detector source (cmake without QUASIPARTICLE_GEOMETRY).
-// The other chip geometries live in QuasiparticleDetectorConstruction_<name>.cc
-// (lQPD, sQPD, SQUAT, OW11, 2CM5G, 140KID, 80KID) and replace this file when the
-// example is configured with   cmake -DQUASIPARTICLE_GEOMETRY=<name> ...
-// (see CMakeLists.txt).  All of them implement the same class, so only one of
-// them is ever compiled.
+// Pattern (STL file -> volume here; thickness from the STL files), lengths in
+// um in a frame centred on the pattern:
+//   BE1 -> leftabs   200 nm  circular-segment absorber (R = 109.05 um, centre
+//                            at x = -11.75) with a V-shaped inner edge,
+//                            cut flat at x = -10.04
+//   BE3 -> rightabs  200 nm  mirror image of leftabs
+//   BE2 -> lefttrap   20 nm  2 um wide strip, x = -10.04 ... -1.0
+//   BE4 -> junction   20 nm  bridge of the 0.22 um gap, x = -1.0 ... -0.78
+//   BE5 -> neck       20 nm  0.12 um wide, x = -0.78 ... -0.28
+//          righttrap  20 nm  taper (0.12 -> 2 um wide) + 2 um wide strip,
+//                            x = -0.28 ... 10.04
+// Differences with the STL files:
+//   * the 6 square 5x5 um holes of each absorber (0.9% of its area) are not
+//     modelled;
+//   * the 4 um diameter disks at the tips of the traps lie inside the
+//     absorbers in the STL files (overlapping volumes). Here the absorber
+//     tips are cut flat at the disk centre and the trap strip starts there;
+//   * the 0.2 um wide BE4 frame around the junction (overlapping the traps in
+//     the STL) is replaced by a 0.22 um x 0.52 um bridge.
 //
 // ============================== WHAT CHANGED ================================
-// The geometry (every box/tube, its dimensions and its position on the chip)
-// is the same as in the G4CMP version.  What changed is the PHYSICS MODEL of
-// the metal films:
+// The geometry (feedline + ground planes boxes, the SQUAT pattern and its
+// position on the chip) is the same as in the G4CMP version.
+// What changed is the PHYSICS MODEL of the metal films: instead of absorbing
+// Kaplan "electrodes" (G4CMPPhononElectrode, AttachPhononSensor_Al/_Nb,
+// AlSurfProp/NbSurfProp applied Si->metal only) every metal volume is a real
+// superconducting film:
+//   * every film volume has its own G4LatticePhysical (gap, Teff, Dn, QP
+//     trapping time, polycrystalline scattering length) from
+//     QuasiparticleDetectorParameters.hh and CrystalMaps/{Al,Nb};
+//   * phonons are TRANSMITTED into the film by the TFR boundary process (or
+//     absorbed/reflected according to the surface pAbsProb/pReflProb), break
+//     Cooper pairs and the BogoliubovQPs diffuse in the film;
+//   * there is one G4CMPSurfaceProperty per interface AND per direction
+//     (Si->Al and Al->Si, Al->vacuum, Al->Al, Al->Nb ...), because
+//     G4CMPLogicalBorderSurface is directional; touching films get border
+//     surfaces in both directions.
 //
-//  G4CMP / Kaplan version                   TFR version (this file)
-//  ---------------------------------------  ---------------------------------
-//  Metal volumes are only absorbing         Metal volumes are real superconducting
-//  "electrodes": a phonon that reaches a    thin films. Each one gets its own
-//  film surface is absorbed by              G4LatticePhysical with gap, Teff, Dn,
-//  G4CMPPhononElectrode (KaplanQP) with a   QP trapping time, polycrystalline
-//  film thickness/absorption/lifetime       scattering length ...
-//  parameter table (AttachPhononSensor_Al/  Phonons are TRANSMITTED into the film
-//  _Nb, G4CMPPhononElectrode, filmThickness by the TFR boundary process (or
-//  in nm only a model parameter).           absorbed/reflected according to the
-//                                           surface pAbsProb/pReflProb), break
-//                                           Cooper pairs (scPairBreaking) and the
-//                                           resulting BogoliubovQPs diffuse in XY.
-//  One surface per metal (AlSurfProp,       One G4CMPSurfaceProperty per interface
-//  NbSurfProp) applied Si->metal only.      (Si/Al, Si/Nb, Al/Vac, Nb/Vac, Al/Al,
-//                                           Nb/Nb, Al/Nb), with a separate
-//                                           surface for each direction (Si->Al
-//                                           and Al->Si, ...), as required for
-//                                           phonon and QP transmission.
-//  filmThicknessAl/Nb = Kaplan parameter.   filmThicknessAl/Nb = REAL thickness of
-//                                           the films (see "Thickness" below).
-//
-// Rules from the quasiparticle README that this file follows:
-//  * Every top-side film sits on the silicon surface; QPs keep their z while
-//    diffusing (see "Thickness" below for what that means for films of
-//    different thickness).
-//  * Every superconducting volume has its own G4LatticePhysical.
-//  * Every pair of touching volumes needs a G4CMPLogicalBorderSurface in both
-//    directions (otherwise QPs/phonons cannot be handled at that boundary).
-//
-// Macro variables ported from RISQTutorial (read from
-// QuasiparticleConfigManager, set with /g4cmp/... before /run/initialize):
+// Macro variables (QuasiparticleConfigManager, set with /g4cmp/... BEFORE
+// /run/initialize):
 //   numsensors              chip half-width = 0.5 cm / sqrt(numsensors)
-//   Al                      true: patterned film is Al; false: Nb (the
-//                           junction/absorber "sensor" is always Al)
-//   filmThicknessAl/Nb      thickness in nm of the Al / Nb films (<=0: default
-//                           200 nm); each metal has its own thickness
+//   Al                      true: feedline/ground planes are Al; false: Nb.
+//                           The SQUAT parts ("...shunt" volumes, where the
+//                           hits are registered) are always Al
+//   filmThicknessAl/Nb      thickness in nm of the Al / Nb feedline and ground
+//                           planes (<= 0: 400 nm, the thickness of the G4CMP
+//                           version). It does NOT change the SQUAT parts:
+//                           their thickness is the one of the STL files
+//                           (200 nm absorbers, 20 nm junction/traps)
 //   pAbsProbSideWallSi      phonon absorption prob. on the Si side walls
 //   pAbsProbPolishedWallSi  phonon absorption prob. on the polished Si faces
-//
-// Thickness: every film uses the thickness of its own metal: the sensor
-// ("shunt" volumes) always filmThicknessAl, the patterned film
-// filmThicknessAl if Al=true else filmThicknessNb.
-// Top-side films sit directly on the silicon (bottom face at the Si surface),
-// so when the Al and Nb thicknesses differ their mid-planes differ too. QPs
-// keep their z while diffusing, so a QP can only cross into a neighboring
-// film of a different metal if its z lies inside that film; otherwise it
-// sees the side wall of the film it is in and is reflected there.
-// Al and Nb films may touch: touching films get Al/Al, Nb/Nb or Al/Nb border
-// surfaces in both directions.
 
 #include "QuasiparticleDetectorConstruction.hh"
 #include "QuasiparticleDetectorParameters.hh"
@@ -81,6 +75,7 @@
 #include "G4CMPSurfaceProperty.hh"
 #include "G4Box.hh"
 #include "G4Colour.hh"
+#include "G4ExtrudedSolid.hh"
 #include "G4GeometryManager.hh"
 #include "G4LatticeLogical.hh"
 #include "G4LatticeManager.hh"
@@ -95,12 +90,14 @@
 #include "G4SDManager.hh"
 #include "G4SolidStore.hh"
 #include "G4SystemOfUnits.hh"
-#include "G4Tubs.hh"
+#include "G4TwoVector.hh"
 #include "G4UserLimits.hh"
 #include "G4VisAttributes.hh"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -110,13 +107,14 @@ using namespace QuasiparticleDetectorParameters;
 //....oooOO0OOooo........oooOO0OOooo........oooOO0OOooo........oooOO0OOooo....
 
 // Same member list/ordering as the resonator geometry (QuasiparticleDetector
-// Construction.cc) because both files implement the same class.
+// Construction_og.cc) because all the files implement the same class.
 QuasiparticleDetectorConstruction::QuasiparticleDetectorConstruction()
   : fLiquidHelium(0), fSilicon(0), fAluminum(0), fTungsten(0), fCopper(0),
-    fNiobium(0), fGermanium(0), fWorldPhys(0), topSurfProp(0), topSurfProp2(0), vacSurfProp(0),
-    wallSurfProp(0), copTopSurfProp(0), copTopSurfProp2(0), alNbSurfProp(0),
-    fConstructed(false), fVacVacInterface(0), fAlVacInterface(0), fAlAlInterface(0),
-    fSiAlInterface(0), fSiCuInterface(0), fSiVacInterface(0), fCuVacInterface(0),
+    fNiobium(0), fGermanium(0), fWorldPhys(0), topSurfProp(0), topSurfProp2(0),
+    vacSurfProp(0), wallSurfProp(0), copTopSurfProp(0), copTopSurfProp2(0),
+    alNbSurfProp(0), fConstructed(false), fVacVacInterface(0),
+    fAlVacInterface(0), fAlAlInterface(0), fSiAlInterface(0), fSiCuInterface(0),
+    fSiVacInterface(0), fCuVacInterface(0),
     fAir(0), fVacuum(0), fSiNbInterface(0), fNbVacInterface(0), fNbNbInterface(0),
     fAlNbInterface(0), fSiSideWallInterface(0), fSiPolishedWallInterface(0),
     fAlSiInterface(0), fNbSiInterface(0), fVacAlInterface(0),
@@ -211,28 +209,24 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
   // set it (default -1 was mapped to 0). Fall back to 1 sensor instead.
   G4double numsensors = QuasiparticleConfigManager::Getnumsensors();
   if (numsensors <= 0.) {
-    G4cout << "QuasiparticleDetectorConstruction (lQPD): /g4cmp/numsensors "
+    G4cout << "QuasiparticleDetectorConstruction (SQUATprim): /g4cmp/numsensors "
            << "not set (or <= 0); using numsensors = 1" << G4endl;
     numsensors = 1.;
   }
 
-  // Film thicknesses (macro values are in nm, <= 0 means "not set"). Each
-  // metal has its own thickness: Al for the sensor ("shunt" volumes) and the
-  // patterned film if it is Al, Nb for the patterned film if it is Nb.
+  // Film thickness of the feedline and ground planes (macro values are in nm,
+  // <= 0 means "not set"). The G4CMP version used the constant half-thickness
+  // 0.2*um for them; "thickness" below is a HALF length, as G4Box expects.
+  // All top-side films sit directly on the silicon (bottom face at z = siHalfZ).
+  const G4double squatDefaultFilmThickness = 400.*nm;
   const G4double filmThicknessAl_nm = QuasiparticleConfigManager::GetfilmThicknessAl();
   const G4double filmThicknessNb_nm = QuasiparticleConfigManager::GetfilmThicknessNb();
   const G4double filmThicknessAl = (filmThicknessAl_nm > 0.) ? filmThicknessAl_nm*nm
-                                                             : dp_lQPDDefaultFilmThickness;
+                                                             : squatDefaultFilmThickness;
   const G4double filmThicknessNb = (filmThicknessNb_nm > 0.) ? filmThicknessNb_nm*nm
-                                                             : dp_lQPDDefaultFilmThickness;
+                                                             : squatDefaultFilmThickness;
   const G4double filmThicknessPattern = useAl ? filmThicknessAl : filmThicknessNb;
-
-  // The G4CMP version used the constant half-thickness  0.1*um  for all metal
-  // volumes ("thickness" below is a HALF length, as G4Box/G4Tubs expect).
-  // All top-side films sit directly on the silicon (their bottom face is at
-  // z = siHalfZ), so their mid-planes differ when the thicknesses differ.
-  const G4double thickness = 0.5*filmThicknessPattern;	// patterned film
-  const G4double sensorHalfZ = 0.5*filmThicknessAl;	// junction + absorber
+  const G4double fl_thickness = 0.5*filmThicknessPattern;
 
   // Wall losses (the G4CMP version took -1 = unset as 0)
   G4double pAbsProbSideWallSi = 0;//.01
@@ -240,18 +234,12 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
   G4double pAbsProbPolishedWallSi = 0; //.0025
   if (QuasiparticleConfigManager::GetpAbsProbPolishedWallSi() != -1.0) pAbsProbPolishedWallSi = QuasiparticleConfigManager::GetpAbsProbPolishedWallSi();
 
-  G4cout << "SR--lQPD (TFR): patterned film = " << (useAl ? "Al" : "Nb")
+  G4cout << "SR--SQUATprim (TFR): feedline/ground planes = " << (useAl ? "Al" : "Nb")
          << " (" << filmThicknessPattern/nm << " nm)"
-         << ", sensor = Al (" << filmThicknessAl/nm << " nm)"
+         << ", SQUAT parts = Al (200 nm absorbers, 20 nm traps/junction)"
          << ", numsensors = " << numsensors
          << ", pAbsProbSideWallSi = " << pAbsProbSideWallSi
          << ", pAbsProbPolishedWallSi = " << pAbsProbPolishedWallSi << G4endl;
-
-  // Set to true to have Geant4 check every placement for overlaps. The
-  // junction pieces junct1/junct2/junct3 intentionally overlap slightly (the
-  // original G4CMP geometry), so this prints warnings; it is off by default
-  // because it also slows down start-up (~160 volumes).
-  const G4bool checkOverlaps = false;
 
   //
   // TFR: surface properties for every interface ------------------------------
@@ -272,7 +260,7 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
     const std::vector<G4double> anhCoeffs = {0, 0, 0, 0, 0, 1.51e-14};
     const std::vector<G4double> diffCoeffs = {};
     const std::vector<G4double> specCoeffs = {};
-    // ... and the (all-diffuse) coefficients that the G4CMP lQPD version used
+    // ... and the (all-diffuse) coefficients that the G4CMP SQUAT version used
     // for the bare silicon walls
     const std::vector<G4double> wallAnhCoeffs = {0, 0, 0, 0, 0, 0};
     const std::vector<G4double> wallDiffCoeffs = {1, 0, 0, 0, 0, 0};
@@ -296,8 +284,6 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
 
     // Every interface below exists once per DIRECTION: fXYInterface is applied
     // to a track going from X into Y (G4CMPLogicalBorderSurface is directional).
-    // Values are currently the same in both directions except where noted;
-    // edit a line to make one direction different.
     //
     // Silicon <-> film: replaces AlSurfProp/NbSurfProp (+ Kaplan electrode).
     // Phonon transmission is (1 - pAbs)(1 - pRefl) (see
@@ -313,7 +299,6 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
                                    dp_lQPD_pReflProbFilmToSi, 0.0, 1.0, false);
 
     // Film <-> vacuum (top surface and side walls of the film): all reflection.
-    // Nothing propagates in the vacuum, so vacuum -> film is never used.
     fAlVacInterface = makeInterface("AlVacSurf", 0.0, 1.0, 0.0, 1.0, false);
     fNbVacInterface = makeInterface("NbVacSurf", 0.0, 1.0, 0.0, 1.0, false);
     fVacAlInterface = makeInterface("VacAlSurf", 0.0, 1.0, 0.0, 1.0, false);
@@ -354,7 +339,7 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
                                  false,0); // physical placement
 
   //
-  // Silicon box - this is the volume in which we will propagate phonons
+  // Silicon crystal - this is the volume in which we will propagate phonons
   //
   const G4double siHalfX = 0.5*cm / std::sqrt(numsensors);
   const G4double siHalfY = 0.5*cm / std::sqrt(numsensors);
@@ -454,457 +439,141 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
     films.push_back({phys, isAl, xmin, xmax, ymin, ymax});
   };
 
-  // Convenience for the (many) G4Box films: centre and half lengths in XY
+  // Convenience for the G4Box films: centre and half lengths in XY
   auto RegisterBoxFilm = [&](G4VPhysicalVolume* phys, G4bool isAl,
                              G4double cx, G4double cy, G4double hx, G4double hy) {
     RegisterFilm(phys, isAl, cx - hx, cx + hx, cy - hy, cy + hy);
   };
 
-  // Material of the patterned film (feedline, ground planes, capacitor,
-  // inductor ...) is selected by /g4cmp/Al. The "sensor" volumes (junction +
-  // absorber, names ending in "shunt") are always aluminum.
+  // Material of the feedline and ground planes is selected by /g4cmp/Al. The
+  // SQUAT parts (names ending in "shunt") are always aluminum.
   G4Material* patternMaterial = useAl ? fAluminum : fNiobium;
 
   //
   // Metal films on the +Z face of the chip. This is where phonon hits are
-  // registered in the G4CMP version. (Every film below is placed on
-  // z = siHalfZ + thickness, i.e. it sits directly on the silicon.)
+  // registered in the G4CMP version.
   //
 
-  // Aluminum (or Nb, see above) feedline
+  // Feedline and ground planes
   const G4double alFeedlineHalfX = siHalfX;
-  const G4double alFeedlineHalfY = 1.5*um;
-  // "thickness" (half film thickness) is defined above from the macro values
+  const G4double alFeedlineHalfY = 4.5*um;
 
-  // Outer feedline dimensions (100um width)
   const G4double alUPGhalfy = 50.0*um;
   const G4double alLPGhalfy = 2.0*um;
   const G4double feedlineGap = 2.0*um;
 
-  G4Box* feedline = new G4Box("feedlineCenter", alFeedlineHalfX, alFeedlineHalfY, thickness);
-  G4Box* uppergroundplane  = new G4Box("uppergroundplane",  alFeedlineHalfX, alUPGhalfy, thickness);
-  G4Box* lowergroundplane  = new G4Box("lowergroundplane",  alFeedlineHalfX, alLPGhalfy, thickness);
+  G4Box* feedline = new G4Box("feedlineCenter", alFeedlineHalfX, alFeedlineHalfY, fl_thickness);
+  G4Box* uppergroundplane  = new G4Box("uppergroundplane",  alFeedlineHalfX, alUPGhalfy, fl_thickness);
+  G4Box* lowergroundplane  = new G4Box("lowergroundplane",  alFeedlineHalfX, alLPGhalfy, fl_thickness);
 
-  G4LogicalVolume* alFLlogical = new G4LogicalVolume(feedline,patternMaterial,"alFLlogical"); // logical feedline
-  G4LogicalVolume* alUGPlogical = new G4LogicalVolume(uppergroundplane,patternMaterial,"alUGPlogical"); // logical feedline
-  G4LogicalVolume* alLGPlogical = new G4LogicalVolume(lowergroundplane,patternMaterial,"alLGPlogical"); // logical feedline
+  G4LogicalVolume* alFLlogical = new G4LogicalVolume(feedline,patternMaterial,"alFLlogical");
+  G4LogicalVolume* alUGPlogical = new G4LogicalVolume(uppergroundplane,patternMaterial,"alUGPlogical");
+  G4LogicalVolume* alLGPlogical = new G4LogicalVolume(lowergroundplane,patternMaterial,"alLGPlogical");
 
   G4VPhysicalVolume* alFLphysical = new G4PVPlacement(
-    0, G4ThreeVector(0.,0., siHalfZ + thickness), alFLlogical, "alFLphysical",
-    worldLogical, false, 0, checkOverlaps); // physical feedline
+    0, G4ThreeVector(0.,0., siHalfZ + fl_thickness), alFLlogical, "alFLphysical",
+    worldLogical, false, 0);
   RegisterBoxFilm(alFLphysical, useAl, 0., 0., alFeedlineHalfX, alFeedlineHalfY);
 
   G4double yUGPoffset = alFeedlineHalfY + feedlineGap + alUPGhalfy;
   G4double yLGPoffset = alFeedlineHalfY + feedlineGap + alLPGhalfy;
 
   G4VPhysicalVolume* alUGPphysical = new G4PVPlacement(
-    0, G4ThreeVector(0., yUGPoffset, siHalfZ + thickness), alUGPlogical, "alUGPphysical",
-    worldLogical, false, 0, checkOverlaps); // physical UPG
+    0, G4ThreeVector(0., yUGPoffset, siHalfZ + fl_thickness), alUGPlogical, "alUGPphysical",
+    worldLogical, false, 0);
   RegisterBoxFilm(alUGPphysical, useAl, 0., yUGPoffset, alFeedlineHalfX, alUPGhalfy);
+
   G4VPhysicalVolume* alLGPphysical = new G4PVPlacement(
-    0, G4ThreeVector(0., -yLGPoffset, siHalfZ + thickness), alLGPlogical, "alLGPphysical",
-    worldLogical, false, 0, checkOverlaps); // physical LGP
+    0, G4ThreeVector(0., -yLGPoffset, siHalfZ + fl_thickness), alLGPlogical, "alLGPphysical",
+    worldLogical, false, 0);
   RegisterBoxFilm(alLGPphysical, useAl, 0., -yLGPoffset, alFeedlineHalfX, alLPGhalfy);
 
+  // SQUAT pattern from analytic solids. Local frame (x, y): origin at the
+  // centre of the pattern, placed on the chip at (sqX0, sqY0) (200 um below
+  // the feedline). Every film sits directly on the Si surface.
+  const G4double sqX0 = 0.0*um;
+  const G4double sqY0 = -200.0*um;
+  const G4double absThickness  = 200.*nm;
+  const G4double trapThickness = 20.*nm;
 
-  // QPD
+  // Absorber outline: circle of radius absR centred at x = -absCx (left
+  // absorber) from tipAngle to 360 deg - tipAngle, closed by two straight
+  // edges that point at the apex (-absApex, 0) and cut flat at x = -trapX0,
+  // where the trap starts
+  const G4double absR = 109.05*um;
+  const G4double absCx = 11.75*um;
+  const G4double absApex = 8.04*um;
+  const G4double trapX0 = 10.04*um;
+  const G4double tipAngle = 99.95*deg;
+  const G4int nArc = 64;
 
-  // coupling capacitor
-  const G4double couplCapy = 3.0*um;
-  const G4double couplCapx = 300*um;
-  const G4double couplCapgap = 2.0*um;
+  std::vector<G4LogicalVolume*> squatLogicals;
 
-  G4Box* couplCap = new G4Box("couplCap", couplCapx, couplCapy, thickness);
-  G4LogicalVolume* couplCaplogical = new G4LogicalVolume(couplCap,patternMaterial,"couplCaplogical");
-
-  G4double ycouplcapoffset = yLGPoffset + alLPGhalfy + couplCapgap+ couplCapy;
-
-  G4VPhysicalVolume* couplCapphysical = new G4PVPlacement(
-    0, G4ThreeVector(0., -ycouplcapoffset, siHalfZ + thickness), couplCaplogical, "couplCapphysical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(couplCapphysical, useAl, 0., -ycouplcapoffset, couplCapx, couplCapy);
-
-  // Placeholder removed for Side Ground Planes
-
-  // connector
-  const G4double connectory = 5.0*um;
-  const G4double connectorx = 3.0*um;
-
-  G4Box* connector = new G4Box("connector", connectorx, connectory, thickness);
-  G4LogicalVolume* connectorlogical = new G4LogicalVolume(connector,patternMaterial,"connectorlogical");
-
-  G4double yconnectoroffset = ycouplcapoffset + couplCapy + connectory;
-
-  G4VPhysicalVolume* connectorphysical = new G4PVPlacement(
-    0, G4ThreeVector(0., -yconnectoroffset, siHalfZ + thickness), connectorlogical, "connectorphysical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(connectorphysical, useAl, 0., -yconnectoroffset, connectorx, connectory);
-
-  // cap ind connector
-  const G4double capindconnectory = 3.0*um;
-  const G4double capindconnectorx = 200.5*um;
-
-  G4Box* capindconnector = new G4Box("capindconnector", capindconnectorx, capindconnectory, thickness);
-  G4LogicalVolume* capindconnectorlogical = new G4LogicalVolume(capindconnector,patternMaterial,"capindconnectorlogical");
-
-  G4double ycapindconnectoroffset = yconnectoroffset + connectory + capindconnectory;
-  G4double xcapindconnectoroffset = -32.5*um;
-
-  G4VPhysicalVolume* capindconnectorphysical = new G4PVPlacement(
-    0, G4ThreeVector(xcapindconnectoroffset, -ycapindconnectoroffset, siHalfZ + thickness), capindconnectorlogical, "capindconnectorphysical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(capindconnectorphysical, useAl, xcapindconnectoroffset, -ycapindconnectoroffset, capindconnectorx, capindconnectory);
-
-  // indvert1
-  const G4double indcenter = 0 - 208*um;
-
-  const G4double indhorzx = 23*um;
-  const G4double indhorzy = 1.0*um;
-
-  const G4double indvertx = 1.0*um;
-  const G4double indverty = 8.0*um;
-
-  G4Box* indvert1 = new G4Box("indvert1", indvertx, indverty, thickness);
-  G4LogicalVolume* indvert1logical = new G4LogicalVolume(indvert1, patternMaterial, "indvert1logical");
-
-  G4double xindvert1offset = indcenter - indhorzx - indvertx;
-  G4double yindvert1offset = ycapindconnectoroffset + capindconnectory + indverty;
-
-  G4VPhysicalVolume* indvert1physical = new G4PVPlacement(
-    0, G4ThreeVector(xindvert1offset, -yindvert1offset, siHalfZ + thickness), indvert1logical, "indvert1physical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(indvert1physical, useAl, xindvert1offset, -yindvert1offset, indvertx, indverty);
-
-  // Generate meandering inductor pattern from indhorz1 to indhorz40
-  // (TFR: the volumes are registered with RegisterBoxFilm inside the loop, so
-  //  inductorPhys is no longer needed to attach border surfaces afterwards)
-  std::vector<G4LogicalVolume*> inductorLog;
-
-  G4double currentYVertOffset = yindvert1offset;
-  G4double yIndHorzLastPos = 0.0;
-
-  // Total Inductor Height (Top of indhorz1 to Bottom of indhorz40):
-  // Pitch = 2 * (indverty - indhorzy) = 2 * (8.0 - 1.0) = 14.0 um
-  // Distance = 39 * Pitch + 2 * indhorzy
-  //          = 39 * 14.0 + 2 * 1.0 = 548.0 um
-
-  for (int i = 1; i <= 40; ++i) {
-    // indhorz_i
-    G4String hName = "indhorz" + std::to_string(i);
-    G4Box* solidH = new G4Box(hName, indhorzx, indhorzy, thickness);
-    G4LogicalVolume* logicH = new G4LogicalVolume(solidH, patternMaterial, hName + "logical");
-    inductorLog.push_back(logicH);
-
-    G4double yHorzOffset = currentYVertOffset + indverty - indhorzy;
-    if (i == 40) yIndHorzLastPos = yHorzOffset;
-
-    G4VPhysicalVolume* physH = new G4PVPlacement(
-      0, G4ThreeVector(indcenter, -yHorzOffset, siHalfZ + thickness),
-      logicH, hName + "physical", worldLogical, false, 0, checkOverlaps);
-    RegisterBoxFilm(physH, useAl, indcenter, -yHorzOffset, indhorzx, indhorzy);
-
-    // indvert_{i+1}
-    if (i < 40) {
-      int nextVertIdx = i + 1;
-      G4String vName = "indvert" + std::to_string(nextVertIdx);
-      G4Box* solidV = new G4Box(vName, indvertx, indverty, thickness);
-      G4LogicalVolume* logicV = new G4LogicalVolume(solidV, patternMaterial, vName + "logical");
-      inductorLog.push_back(logicV);
-
-      G4double xVertOffset = (nextVertIdx % 2 == 0) ?
-                             (indcenter + indhorzx + indvertx) : // Even -> Right
-                             (indcenter - indhorzx - indvertx);  // Odd -> Left
-
-      G4double yVertOffset = yHorzOffset - indhorzy + indverty;
-      currentYVertOffset = yVertOffset;
-
-      G4VPhysicalVolume* physV = new G4PVPlacement(
-        0, G4ThreeVector(xVertOffset, -yVertOffset, siHalfZ + thickness),
-        logicV, vName + "physical", worldLogical, false, 0, checkOverlaps);
-      RegisterBoxFilm(physV, useAl, xVertOffset, -yVertOffset, indvertx, indverty);
+  // Prism of the given polygon (local XY, um scale) and thickness
+  auto PlacePolygonFilm = [&](const G4String& name,
+                              const std::vector<G4TwoVector>& local,
+                              G4double thickness) {
+    std::vector<G4TwoVector> poly;
+    G4double xmin = DBL_MAX, xmax = -DBL_MAX, ymin = DBL_MAX, ymax = -DBL_MAX;
+    for (const G4TwoVector& v : local) {
+      poly.push_back(G4TwoVector(v.x() + sqX0, v.y() + sqY0));
+      xmin = std::min(xmin, poly.back().x());
+      xmax = std::max(xmax, poly.back().x());
+      ymin = std::min(ymin, poly.back().y());
+      ymax = std::max(ymax, poly.back().y());
     }
-  }
-
-  // leftcapwall
-  const G4double leftcapwally = 284*um;
-  const G4double leftcapwallx = 1*um;
-
-  G4Box* leftcapwall = new G4Box("leftcapwall", leftcapwallx, leftcapwally, thickness);
-  G4LogicalVolume* leftcapwalllogical = new G4LogicalVolume(leftcapwall, patternMaterial, "leftcapwalllogical");
-
-  G4double xleftcapwalloffset = 0 - 161*um;
-  G4double yleftcapwalloffset = ycapindconnectoroffset + 305*um;
-
-  G4VPhysicalVolume* leftcapwallphysical = new G4PVPlacement(
-    0, G4ThreeVector(xleftcapwalloffset, -yleftcapwalloffset, siHalfZ + thickness), leftcapwalllogical, "leftcapwallphysical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(leftcapwallphysical, useAl, xleftcapwalloffset, -yleftcapwalloffset, leftcapwallx, leftcapwally);
-
-  // rightcapwall
-  const G4double rightcapwally = 291*um;
-  const G4double rightcapwallx = 1*um;
-
-  G4Box* rightcapwall = new G4Box("rightcapwall", rightcapwallx, rightcapwally, thickness);
-  G4LogicalVolume* rightcapwalllogical = new G4LogicalVolume(rightcapwall, patternMaterial, "rightcapwalllogical");
-
-  G4double xrightcapwalloffset = 0 + 167*um;
-  G4double yrightcapwalloffset = ycapindconnectoroffset + 294*um;
-
-  G4VPhysicalVolume* rightcapwallphysical = new G4PVPlacement(
-    0, G4ThreeVector(xrightcapwalloffset, -yrightcapwalloffset, siHalfZ + thickness), rightcapwalllogical, "rightcapwallphysical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(rightcapwallphysical, useAl, xrightcapwalloffset, -yrightcapwalloffset, rightcapwallx, rightcapwally);
-
-  // Interdigitated Capacitor (IDC) Fingers: caphorz1 to caphorz24
-  const G4double xcapcenter = 0 + 0;
-  const G4double xcapoffset = 6*um;
-  const G4double caphorzy = 1*um;
-  const G4double caphorzx = 160*um;
-  const G4double captocapgap = 8*um;
-  const G4double ycapstart = ycapindconnectoroffset + 22*um;
-  // Total IDC height (top of 1 to bottom of 24) = 2*caphorzy + 23*captocapgap = 186.0 um
-
-  std::vector<G4LogicalVolume*> idcLog;
-
-  for (int i = 1; i <= 57; ++i) {
-    G4String name = "caphorz" + std::to_string(i);
-    G4Box* solid = new G4Box(name, caphorzx, caphorzy, thickness);
-    G4LogicalVolume* logic = new G4LogicalVolume(solid, patternMaterial, name + "logical");
-    idcLog.push_back(logic);
-
-    // Odd indices shift left, Even indices shift right
-    G4double xpos = (i % 2 != 0) ? (xcapcenter) : (xcapcenter + xcapoffset);
-    G4double ypos = ycapstart + (i - 1) * captocapgap;
-
+    G4ExtrudedSolid* solid = new G4ExtrudedSolid(name + "Solid", poly, 0.5*thickness,
+                                                 G4TwoVector(0., 0.), 1.,
+                                                 G4TwoVector(0., 0.), 1.);
+    G4LogicalVolume* logical = new G4LogicalVolume(solid, fAluminum, name + "logical");
+    // The "shunt" in the names is what QuasiparticleSensitivity looks for
     G4VPhysicalVolume* phys = new G4PVPlacement(
-      0, G4ThreeVector(xpos, -ypos, siHalfZ + thickness),
-      logic, name + "physical", worldLogical, false, 0, checkOverlaps);
-    RegisterBoxFilm(phys, useAl, xpos, -ypos, caphorzx, caphorzy);
-  }
+      0, G4ThreeVector(0., 0., siHalfZ + 0.5*thickness), logical,
+      name + "physicalshunt", worldLogical, false, 0);
+    RegisterFilm(phys, true, xmin, xmax, ymin, ymax);
+    squatLogicals.push_back(logical);
+  };
 
-  // botcapindconnector1
-  const G4double botcapindconnector1x = 1*um;
-  const G4double botcapindconnector1y = 8*um;
+  // Box x0 < x < x1, y0 < y < y1 (local, um scale)
+  auto PlaceBoxFilm = [&](const G4String& name, G4double x0, G4double x1,
+                          G4double y0, G4double y1, G4double thickness) {
+    const G4double cx = 0.5*(x0 + x1) + sqX0;
+    const G4double cy = 0.5*(y0 + y1) + sqY0;
+    G4Box* solid = new G4Box(name + "Solid", 0.5*(x1 - x0), 0.5*(y1 - y0), 0.5*thickness);
+    G4LogicalVolume* logical = new G4LogicalVolume(solid, fAluminum, name + "logical");
+    G4VPhysicalVolume* phys = new G4PVPlacement(
+      0, G4ThreeVector(cx, cy, siHalfZ + 0.5*thickness), logical,
+      name + "physicalshunt", worldLogical, false, 0);
+    RegisterBoxFilm(phys, true, cx, cy, 0.5*(x1 - x0), 0.5*(y1 - y0));
+    squatLogicals.push_back(logical);
+  };
 
-  G4Box* botcapindconnector1 = new G4Box("botcapindconnector1", botcapindconnector1x, botcapindconnector1y, thickness);
-  G4LogicalVolume* botcapindconnector1logical = new G4LogicalVolume(botcapindconnector1, patternMaterial, "botcapindconnector1logical");
+  // Absorbers (BE1 and BE3): side = -1 left, +1 right (mirror image)
+  auto PlaceAbsorber = [&](const G4String& name, G4double side) {
+    const G4double xTip = -absCx + absR*std::cos(tipAngle);
+    const G4double yTip = absR*std::sin(tipAngle);
+    const G4double yCut = yTip*(absApex - trapX0)/(xTip + absApex);
+    std::vector<G4TwoVector> local;
+    local.push_back(G4TwoVector(side*-trapX0, -yCut));
+    local.push_back(G4TwoVector(side*-trapX0, yCut));
+    for (G4int i = 0; i <= nArc; ++i) {
+      const G4double phi = tipAngle + i*(360.*deg - 2.*tipAngle)/nArc;
+      local.push_back(G4TwoVector(side*(-absCx + absR*std::cos(phi)), absR*std::sin(phi)));
+    }
+    PlacePolygonFilm(name, local, absThickness);
+  };
+  PlaceAbsorber("leftabs", +1.);
+  PlaceAbsorber("rightabs", -1.);
 
-  G4double xbotcapindconnector1offset = xindvert1offset;
-  G4double ybotcapindconnector1offset = yIndHorzLastPos + 7*um;
-
-  G4VPhysicalVolume* botcapindconnector1physical = new G4PVPlacement(
-    0, G4ThreeVector(xbotcapindconnector1offset, -ybotcapindconnector1offset, siHalfZ + thickness),
-    botcapindconnector1logical, "botcapindconnector1physical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(botcapindconnector1physical, useAl, xbotcapindconnector1offset, -ybotcapindconnector1offset, botcapindconnector1x, botcapindconnector1y);
-
-  // botcapindconnector2
-  // Connects botcapindconnector1 and leftcapwall
-  const G4double botcapindconnector2x = 34.5*um; // 69um / 2
-  const G4double botcapindconnector2y = 1.0*um;  // 2um / 2
-
-  G4Box* botcapindconnector2 = new G4Box("botcapindconnector2", botcapindconnector2x, botcapindconnector2y, thickness);
-  G4LogicalVolume* botcapindconnector2logical = new G4LogicalVolume(botcapindconnector2, patternMaterial, "botcapindconnector2logical");
-
-  G4double xbotcapindconnector2offset = (xleftcapwalloffset + xbotcapindconnector1offset) / 2.0;
-  // Align bottom edge with botcapindconnector1 bottom edge to ensure connection
-  G4double ybotcapindconnector2offset = (ybotcapindconnector1offset + botcapindconnector1y) - botcapindconnector2y;
-
-  G4VPhysicalVolume* botcapindconnector2physical = new G4PVPlacement(
-    0, G4ThreeVector(xbotcapindconnector2offset, -ybotcapindconnector2offset, siHalfZ + thickness),
-    botcapindconnector2logical, "botcapindconnector2physical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(botcapindconnector2physical, useAl, xbotcapindconnector2offset, -ybotcapindconnector2offset, botcapindconnector2x, botcapindconnector2y);
-
-  // capjunctconnect
-  const G4double capjunctconnectx = 150*um;
-  const G4double capjunctconnecty = 1.0*um;
-
-  G4Box* capjunctconnect = new G4Box("capjunctconnect", capjunctconnectx, capjunctconnecty, thickness);
-  G4LogicalVolume* capjunctconnectlogical = new G4LogicalVolume(capjunctconnect, patternMaterial, "capjunctconnectlogical");
-
-  // Right align with rightcapwall: (xrightcapwalloffset + rightcapwallx) - capjunctconnectx
-  // Top align with rightcapwall bottom: (yrightcapwalloffset + rightcapwally) + capjunctconnecty
-  G4double xcapjunctconnectoffset = (xrightcapwalloffset + rightcapwallx) - capjunctconnectx;
-  G4double ycapjunctconnectoffset = (yrightcapwalloffset + rightcapwally) + capjunctconnecty;
-
-  G4VPhysicalVolume* capjunctconnectphysical = new G4PVPlacement(
-    0, G4ThreeVector(xcapjunctconnectoffset, -ycapjunctconnectoffset, siHalfZ + thickness),
-    capjunctconnectlogical, "capjunctconnectphysical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(capjunctconnectphysical, useAl, xcapjunctconnectoffset, -ycapjunctconnectoffset, capjunctconnectx, capjunctconnecty);
-
-  // ---- Sensor: junction + absorber ----
-  // TFR: these volumes (names ending in "shunt") are ALWAYS aluminum, even
-  // when /g4cmp/Al false makes the rest of the pattern Nb. This matches the
-  // G4CMP version, where only the pattern switched to NbSurfProp.
-  // They are the volumes QuasiparticleSensitivity looks for.
-
-  // junct1
-  const G4double junct1x = 5.0*um; // 10um / 2
-  const G4double junct1y = 0.05*um; // 0.1um / 2
-
-  const G4double capjunctconnectjunct1gap = 0.25*um;
-
-  G4Box* junct1 = new G4Box("junct1", junct1x, junct1y, sensorHalfZ);
-  G4LogicalVolume* junct1logical = new G4LogicalVolume(junct1, fAluminum, "junct1logical");
-
-  G4double xjunct1offset = 2.0*um;
-  // 0.25um below capjunctconnect
-  G4double yjunct1offset = ycapjunctconnectoffset + capjunctconnecty + capjunctconnectjunct1gap + junct1y;
-
-  G4VPhysicalVolume* junct1physical = new G4PVPlacement(
-    0, G4ThreeVector(xjunct1offset, -yjunct1offset, siHalfZ + sensorHalfZ),
-    junct1logical, "junct1physicalshunt",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(junct1physical, true, xjunct1offset, -yjunct1offset, junct1x, junct1y);
-
-  // junct2
-  const G4double junct2x = 0.05*um; // 0.1um / 2
-  const G4double junct2y = 0.5*um;  // 1.0um / 2
-
-  G4Box* junct2 = new G4Box("junct2", junct2x, junct2y, sensorHalfZ);
-  G4LogicalVolume* junct2logical = new G4LogicalVolume(junct2, fAluminum, "junct2logical");
-
-  G4double xjunct2offset = xjunct1offset;
-  // Connects to center of junct1 and extends downward
-  G4double yjunct2offset = yjunct1offset + junct2y;
-
-  G4VPhysicalVolume* junct2physical = new G4PVPlacement(
-    0, G4ThreeVector(xjunct2offset, -yjunct2offset, siHalfZ + sensorHalfZ),
-    junct2logical, "junct2physicalshunt",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(junct2physical, true, xjunct2offset, -yjunct2offset, junct2x, junct2y);
-
-  // junct3
-  const G4double junct3x = 1.0*um; // 2.0um / 2
-  const G4double junct3y = 0.05*um; // 0.1um / 2
-
-  G4Box* junct3 = new G4Box("junct3", junct3x, junct3y, sensorHalfZ);
-  G4LogicalVolume* junct3logical = new G4LogicalVolume(junct3, fAluminum, "junct3logical");
-
-  // Left side at x=0 -> Center at +1.0um
-  G4double xjunct3offset = 1.0*um;
-  // Intersect junct2 0.2um above bottom of junct2
-  // Bottom of junct2 is at -(yjunct2offset + junct2y)
-  // Target Y is -(yjunct2offset + junct2y - 0.2*um)
-  G4double yjunct3offset = yjunct2offset + junct2y - 0.2*um;
-
-  G4VPhysicalVolume* junct3physical = new G4PVPlacement(
-    0, G4ThreeVector(xjunct3offset, -yjunct3offset, siHalfZ + sensorHalfZ),
-    junct3logical, "junct3physicalshunt",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(junct3physical, true, xjunct3offset, -yjunct3offset, junct3x, junct3y);
-
-  // junct4
-  const G4double junct4x = 0.05*um; // 0.1um / 2
-  const G4double junct4y = 1.0*um;  // 2.0um / 2
-
-  G4Box* junct4 = new G4Box("junct4", junct4x, junct4y, sensorHalfZ);
-  G4LogicalVolume* junct4logical = new G4LogicalVolume(junct4, fAluminum, "junct4logical");
-
-  // Left align with junct3: (xjunct3offset - junct3x) + junct4x
-  G4double xjunct4offset = (xjunct3offset - junct3x) + junct4x;
-  // Top connects to bottom of junct3: (yjunct3offset + junct3y) + junct4y
-  G4double yjunct4offset = yjunct3offset + junct3y + junct4y;
-
-  G4VPhysicalVolume* junct4physical = new G4PVPlacement(
-    0, G4ThreeVector(xjunct4offset, -yjunct4offset, siHalfZ + sensorHalfZ),
-    junct4logical, "junct4physicalshunt",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(junct4physical, true, xjunct4offset, -yjunct4offset, junct4x, junct4y);
-
-  // junct5
-  const G4double junct5x = 0.5*um; // 1.0um / 2
-  const G4double junct5y = 1.0*um; // 2.0um / 2
-
-  G4Box* junct5 = new G4Box("junct5", junct5x, junct5y, sensorHalfZ);
-  G4LogicalVolume* junct5logical = new G4LogicalVolume(junct5, fAluminum, "junct5logical");
-
-  // Centered with junct4
-  G4double xjunct5offset = xjunct4offset;
-  // Top connects to bottom of junct4
-  G4double yjunct5offset = yjunct4offset + junct4y + junct5y;
-
-  G4VPhysicalVolume* junct5physical = new G4PVPlacement(
-    0, G4ThreeVector(xjunct5offset, -yjunct5offset, siHalfZ + sensorHalfZ),
-    junct5logical, "junct5physicalshunt",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(junct5physical, true, xjunct5offset, -yjunct5offset, junct5x, junct5y);
-
-  // absorber
-  const G4double absorberRadius = 350.0*um;
-  // Semicircle extending downwards (180 to 360 degrees)
-  G4Tubs* absorber = new G4Tubs("absorber", 0.0, absorberRadius, sensorHalfZ, 180.0*deg, 180.0*deg);
-  G4LogicalVolume* absorberlogical = new G4LogicalVolume(absorber, fAluminum, "absorberlogical");
-
-  G4double xabsorberoffset = xjunct5offset;
-  // Flat face connects to bottom of junct5
-  G4double yabsorberoffset = yjunct5offset + junct5y;
-
-  G4VPhysicalVolume* absorberphysical = new G4PVPlacement(
-    0, G4ThreeVector(xabsorberoffset, -yabsorberoffset, siHalfZ + sensorHalfZ),
-    absorberlogical, "absorberphysicalshunt",
-    worldLogical, false, 0, checkOverlaps);
-  // Half disk (phi 180..360 deg) occupies local y <= 0, i.e. world y below -yabsorberoffset
-  RegisterFilm(absorberphysical, true,
-               xabsorberoffset - absorberRadius, xabsorberoffset + absorberRadius,
-               -yabsorberoffset - absorberRadius, -yabsorberoffset);
-
-  // Side Ground Planes
-  const G4double sideGroundx = 10.0*um; // 20um width / 2
-
-  // They extend from the bottom of the lowergroundplane to the top flat edge of the bridge
-  G4double yLGPBottom = yLGPoffset + alLPGhalfy;
-  G4double ySideGroundTop = yLGPBottom;
-  // The bridge top flat edge is at yabsorberoffset (same y as the absorber flat edge)
-  G4double ySideGroundBottom = yabsorberoffset;
-
-  G4double sideGroundy = (ySideGroundBottom - ySideGroundTop) / 2.0;
-  // Note: Y coordinates are negative in placement
-  G4double ySideGroundCenter = ySideGroundTop + sideGroundy;
-
-  G4Box* sideGround = new G4Box("sideGround", sideGroundx, sideGroundy, thickness);
-  G4LogicalVolume* sideGroundlogical = new G4LogicalVolume(sideGround, patternMaterial, "sideGroundlogical");
-
-  // Centers of the side ground planes
-  // They wrap around the absorber, so their inner edge aligns with the absorber outer edge.
-  // Left: center = xabsorberoffset - absorberRadius - sideGroundx
-  // Right: center = xabsorberoffset + absorberRadius + sideGroundx
-  G4double xLeftGround = xabsorberoffset - absorberRadius - sideGroundx;
-  G4double xRightGround = xabsorberoffset + absorberRadius + sideGroundx;
-
-  G4VPhysicalVolume* leftSideGroundPhysical = new G4PVPlacement(
-    0, G4ThreeVector(xLeftGround, -ySideGroundCenter, siHalfZ + thickness),
-    sideGroundlogical, "leftSideGroundPhysical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(leftSideGroundPhysical, useAl, xLeftGround, -ySideGroundCenter, sideGroundx, sideGroundy);
-
-  G4VPhysicalVolume* rightSideGroundPhysical = new G4PVPlacement(
-    0, G4ThreeVector(xRightGround, -ySideGroundCenter, siHalfZ + thickness),
-    sideGroundlogical, "rightSideGroundPhysical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterBoxFilm(rightSideGroundPhysical, useAl, xRightGround, -ySideGroundCenter, sideGroundx, sideGroundy);
-
-  // Bottom bridge wrapping around the absorber
-  const G4double bridgeInnerRadius = absorberRadius;
-  const G4double bridgeOuterRadius = absorberRadius + 2.0 * sideGroundx; // 20.0um wide
-
-  G4Tubs* sideGroundBridge = new G4Tubs("sideGroundBridge",
-                                        bridgeInnerRadius,
-                                        bridgeOuterRadius,
-                                        thickness,
-                                        180.0*deg, 180.0*deg);
-  G4LogicalVolume* sideGroundBridgeLogical =
-    new G4LogicalVolume(sideGroundBridge, patternMaterial, "sideGroundBridgeLogical");
-
-  G4VPhysicalVolume* sideGroundBridgePhysical = new G4PVPlacement(
-    0, G4ThreeVector(xabsorberoffset, -yabsorberoffset, siHalfZ + thickness),
-    sideGroundBridgeLogical, "sideGroundBridgePhysical",
-    worldLogical, false, 0, checkOverlaps);
-  RegisterFilm(sideGroundBridgePhysical, useAl,
-               xabsorberoffset - bridgeOuterRadius, xabsorberoffset + bridgeOuterRadius,
-               -yabsorberoffset - bridgeOuterRadius, -yabsorberoffset);
+  // Traps and junction (BE2, BE4, BE5), left to right
+  PlaceBoxFilm("lefttrap", -trapX0, -1.0*um, -1.0*um, 1.0*um, trapThickness);
+  PlaceBoxFilm("junction", -1.0*um, -0.78*um, -0.26*um, 0.26*um, trapThickness);
+  PlaceBoxFilm("neck", -0.78*um, -0.28*um, -0.06*um, 0.06*um, trapThickness);
+  PlacePolygonFilm("righttrap", {
+    G4TwoVector(-0.28*um, -0.06*um), G4TwoVector(1.72*um, -1.0*um),
+    G4TwoVector(trapX0, -1.0*um),    G4TwoVector(trapX0, 1.0*um),
+    G4TwoVector(1.72*um, 1.0*um),    G4TwoVector(-0.28*um, 0.06*um)},
+    trapThickness);
 
   // ---- End of Geometry definition ----
 
@@ -927,14 +596,12 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
   //
   // Phonons and QPs can cross from one film volume into the next one, but only
   // if a border surface exists in BOTH directions. The G4CMP version had no
-  // such surfaces (the films were independent absorbers). Rather than listing
-  // every touching pair by hand (the inductor and the interdigitated capacitor
-  // alone are ~100 volumes), create a pair of surfaces for every two films
-  // whose XY bounding boxes touch or overlap (within 1 nm). Bounding boxes of
-  // the half-disk absorber/bridge are larger than the shapes, so a few pairs
-  // that never really touch also get a surface; that is harmless because a
-  // border surface is only used when a track actually crosses between the
-  // two volumes.
+  // such surfaces (the films were independent absorbers). Create a pair of
+  // surfaces for every two films whose XY bounding boxes touch or overlap
+  // (within 1 nm). Bounding boxes of the STL parts are larger than the shapes,
+  // so some pairs that never really touch also get a surface; that is
+  // harmless because a border surface is only used when a track actually
+  // crosses between the two volumes.
   //
   const G4double touchTolerance = 1.*nm;
   size_t nFilmPairs = 0;
@@ -961,7 +628,7 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
       ++nFilmPairs;
     }
   }
-  G4cout << "SR--lQPD (TFR): " << films.size() << " top-side film volumes, "
+  G4cout << "SR--SQUATprim (TFR): " << films.size() << " top-side film volumes, "
          << nFilmPairs << " touching film/film pairs" << G4endl;
 
   // walls
@@ -998,40 +665,17 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
   airSideLogicalX->SetVisAttributes(airVis);
   airSideLogicalY->SetVisAttributes(airVis);
 
-  // Patterned film: red if aluminum (as in the G4CMP version), cyan if niobium
-  // (the color the resonator example uses for its niobium ground plane)
+  // Feedline/ground planes: red if aluminum (as in the G4CMP version), cyan if
+  // niobium (the color the resonator example uses for its niobium ground plane)
   G4VisAttributes* alVis = new G4VisAttributes(G4Colour(1.0, 0.0, 0.0, 0.5));
   alVis->SetVisibility(true);
   G4VisAttributes* patternVis = useAl ? alVis
                                       : new G4VisAttributes(G4Colour(0.0, 1.0, 1.0, 0.5));
   patternVis->SetVisibility(true);
+  alFLlogical->SetVisAttributes(patternVis);
   alUGPlogical->SetVisAttributes(patternVis);
   alLGPlogical->SetVisAttributes(patternVis);
-  alFLlogical->SetVisAttributes(patternVis);
-  connectorlogical->SetVisAttributes(patternVis);
-  couplCaplogical->SetVisAttributes(patternVis);
-  sideGroundlogical->SetVisAttributes(patternVis);
-  sideGroundBridgeLogical->SetVisAttributes(patternVis);
-  capindconnectorlogical->SetVisAttributes(patternVis);
-  indvert1logical->SetVisAttributes(patternVis);
-  for (auto log : inductorLog) {
-    log->SetVisAttributes(patternVis);
-  }
-  leftcapwalllogical->SetVisAttributes(patternVis);
-  rightcapwalllogical->SetVisAttributes(patternVis);
-  for (auto log : idcLog) {
-    log->SetVisAttributes(patternVis);
-  }
-  botcapindconnector1logical->SetVisAttributes(patternVis);
-  botcapindconnector2logical->SetVisAttributes(patternVis);
-  capjunctconnectlogical->SetVisAttributes(patternVis);
 
-  // Sensor (junction + absorber): always aluminum, so always red
-  junct1logical->SetVisAttributes(alVis);
-  junct2logical->SetVisAttributes(alVis);
-  junct3logical->SetVisAttributes(alVis);
-  junct4logical->SetVisAttributes(alVis);
-  junct5logical->SetVisAttributes(alVis);
-  absorberlogical->SetVisAttributes(alVis);
-
+  // SQUAT: always aluminum, so always red
+  for (G4LogicalVolume* logical : squatLogicals) logical->SetVisAttributes(alVis);
 }
