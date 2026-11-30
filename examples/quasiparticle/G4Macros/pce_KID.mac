@@ -1,0 +1,84 @@
+#-----------------------------------------------
+# pce_KID.mac
+#
+# Simple phonon collection efficiency (PCE) study for the 80KID and 140KID
+# geometries (circular 1.5 inch radius Si wafer with an Al KID, an Nb feedline
+# and the other Nb KIDs; src/QuasiparticleDetectorConstruction_80KID.cc and
+# src/QuasiparticleDetectorConstruction_140KID.cc). The two wafers have the
+# same size, so the same macro is used for both; which device is simulated is
+# decided by the geometry file that was built.
+#
+# One 4 meV longitudinal phonon per event is created at a random point of the
+# Si wafer, in a random direction. A "hit" is a phonon that enters (or is
+# absorbed on) the Al KID, i.e. the volume "sensorphysicalshunt". The hits file
+# has one line per hit and the primary file one line per event, so
+#     PCE = (number of distinct events in the hits file) / (events run)
+#
+# The geometry in this macro is fixed by the geometry file, so it has no
+# numsensors, Al or film thickness commands (the film thickness is the one of
+# the STL files). The wall absorption probabilities below are the only
+# geometry settings; they are 0 on the side walls and 0.00022 on the polished
+# faces (polished-face loss only).
+#
+# To run it, rename src/QuasiparticleDetectorConstruction_80KID.cc (or _140KID.cc)
+# to src/QuasiparticleDetectorConstruction.cc, make, then either run in batch
+# mode (serial) from G4Macros:
+#     ./g4cmpQuasiparticle pce_KID.mac
+# or submit it as a SLURM job (no arguments):
+#     bash run_pce_KID.sh
+# The SLURM job names the output files after the device that was built.
+#
+# The log shows "SR--80KID (TFR): ..." or "SR--140KID (TFR): ..." when the
+# right geometry is built. The STL files are read from ../../80KID or
+# ../../140KID (or $G4CMP_STL_DIR/...).
+#------------------------------------------
+
+/run/numberOfThreads 14
+
+/g4cmp/phononBounces 1000000
+/g4cmp/qpBounces 1000000000
+# Do not write the (huge) QuasiparticleStepInformationFile.txt in a scan
+/g4cmp/stepOutput false
+
+# Patterned film is Nb (the default); the Al parts stay Al
+/g4cmp/Al false
+# Phonon absorption probability on the Si side walls / polished faces
+/g4cmp/pAbsProbSideWallSi 0.0
+/g4cmp/pAbsProbPolishedWallSi 0.00022
+/g4cmp/primFileName pce_KID_primary.txt
+/g4cmp/hitsFileName pce_KID_hits.txt
+
+/run/initialize
+/tracking/verbose 0
+/run/printProgress 1000
+
+# Process switches (these commands must come AFTER /run/initialize).
+# Polycrystalline grain-boundary scattering is switched off in the TFR scan
+# macros; comment the line out to include it.
+/process/inactivate phononPolycrystalElasticScattering
+#/process/inactivate phononScattering
+#/process/inactivate phononDownconversion
+#/process/inactivate scPairBreaking
+#/process/inactivate qpRecombination
+#/process/inactivate qpRadiatesPhonon
+#/process/inactivate qpDiffusion
+#/process/inactivate qpLocalTrapping
+#/process/inactivate qpDiffusionTimeStepper
+
+/random/setSeeds 2
+
+# One phonon per event, uniform in the wafer (cylinder of radius 38.1 mm =
+# 1.5 inch; the Si is 1 mm thick, so halfz 0.499 mm stays just inside it)
+/gps/number 1
+/gps/particle phononL
+/gps/pos/type Volume
+/gps/pos/shape Cylinder
+/gps/pos/centre 0.0 0.0 0.0 cm
+/gps/pos/radius 38.1 mm
+/gps/pos/halfz 0.499 mm
+/gps/ang/type iso
+
+/gps/ene/type Mono
+/gps/energy 0.004 eV
+
+/run/beamOn 10000

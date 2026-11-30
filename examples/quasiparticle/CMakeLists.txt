@@ -48,11 +48,34 @@ endif()
 #----------------------------------------------------------------------------
 # Build stuff
 #
+# Select which detector geometry is compiled. All the QuasiparticleDetector
+# Construction*.cc files implement the same class, so exactly ONE of them goes
+# in the library:
+#   (empty, default): src/QuasiparticleDetectorConstruction.cc (lQPD_Nb)
+#   <name>           : src/QuasiparticleDetectorConstruction_<name>.cc, with
+#                      <name> one of lQPD, sQPD, SQUAT, OW11, 2CM5G, 140KID,
+#                      80KID or og (the resonator chip)
+# Usage:  cmake -DQUASIPARTICLE_GEOMETRY=SQUAT ...
+set(QUASIPARTICLE_GEOMETRY "" CACHE STRING
+    "Detector geometry to build (empty = lQPD_Nb in QuasiparticleDetectorConstruction.cc)")
+
+if(QUASIPARTICLE_GEOMETRY STREQUAL "")
+    set(quasiparticle_DETECTOR_SOURCE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/QuasiparticleDetectorConstruction.cc)
+else()
+    set(quasiparticle_DETECTOR_SOURCE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src/QuasiparticleDetectorConstruction_${QUASIPARTICLE_GEOMETRY}.cc)
+    if(NOT EXISTS ${quasiparticle_DETECTOR_SOURCE})
+        message(FATAL_ERROR "QUASIPARTICLE_GEOMETRY='${QUASIPARTICLE_GEOMETRY}': ${quasiparticle_DETECTOR_SOURCE} does not exist")
+    endif()
+endif()
+message(STATUS "Quasiparticle example detector source: ${quasiparticle_DETECTOR_SOURCE}")
+
 set(quasiparticle_SOURCES 
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QuasiparticleActionInitialization.cc 
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QuasiparticleConfigManager.cc 
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QuasiparticleConfigMessenger.cc 
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/QuasiparticleDetectorConstruction.cc
+    ${quasiparticle_DETECTOR_SOURCE}
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QuasiparticlePrimaryGeneratorAction.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QuasiparticleSensitivity.cc
     ${CMAKE_CURRENT_SOURCE_DIR}/src/QuasiparticleSteppingAction.cc

@@ -652,20 +652,38 @@ And with that, we'll conclude with a handful of homework problems for particular
 
 ## Extra Example: the lQPD_Nb Quasiparticle Detector (macro-driven scans)
 
-This example also contains a TFR port of the `lQPD_Nb` geometry from the RISQTutorial example of regular G4CMP: a quasiparticle detector (coupling capacitor, meandered inductor, interdigitated capacitor, a small Al junction and half-disk absorber) on a Si chip, with an Nb backplane. It is built instead of the resonator chip with
+This example also contains a TFR port of the `lQPD_Nb` geometry from the RISQTutorial example of regular G4CMP: a quasiparticle detector (coupling capacitor, meandered inductor, interdigitated capacitor, a small Al junction and half-disk absorber) on a Si chip, with an Nb backplane. It is the default detector source (`src/QuasiparticleDetectorConstruction.cc`). The other RISQTutorial chip geometries were ported in the same way and live in `src/QuasiparticleDetectorConstruction_<name>.cc`; since all of these files implement the same class, exactly one is compiled, selected with
 
 ```
-cmake -DCMAKE_INSTALL_PREFIX=/path/to/quasiparticle-lQPD_Nb-install -DCMAKE_CXX_STANDARD=17 -DQUASIPARTICLE_GEOMETRY=lQPD_Nb ../quasiparticle/
+cmake -DCMAKE_INSTALL_PREFIX=/path/to/quasiparticle-<name>-install -DCMAKE_CXX_STANDARD=17 -DQUASIPARTICLE_GEOMETRY=<name> ../quasiparticle/
 ```
 
-(`QUASIPARTICLE_GEOMETRY` is `resonator` by default; the source is `src/QuasiparticleDetectorConstruction_lQPD_Nb.cc`, which carries detailed comments on every difference from the regular-G4CMP file.) The main differences are: the metal is now made of real superconducting volumes (own `G4LatticePhysical`, two-way Si/film, film/film and film/vacuum boundaries, each direction with its own `G4CMPSurfaceProperty`, e.g. Si→Al and Al→Si; Al/Al and Nb/Nb are single surfaces since both sides are the same material; the Si→film and film→Si phonon absorption/reflection probabilities are `dp_lQPD_*ProbSiToFilm` / `*ProbFilmToSi` in `QuasiparticleDetectorParameters.hh`) instead of Kaplan "electrodes", and the Nb parameters used for the Nb films and backplane (`dp_*_Nb` in `QuasiparticleDetectorParameters.hh`) are placeholders that should be validated.
+(`QUASIPARTICLE_GEOMETRY` is empty by default, which builds `QuasiparticleDetectorConstruction.cc`, the lQPD_Nb geometry; `og` is the original resonator chip.)
+
+| `<name>` | RISQTutorial source | Device |
+| -------- | ------------------- | ------ |
+| (empty) | `..._lQPD_Nb.cc` | lQPD with Nb backplane |
+| `lQPD` | `..._lQPD.cc` | lQPD, no Nb backplane |
+| `sQPD` | `..._sQPD.cc` | sQPD on a Ge crystal (straight side-ground bridge, 50 um absorber) |
+| `SQUAT` | `..._SQUAT.cc` | SQUAT from the STL files in `examples/single_squat`, plus feedline and ground planes |
+| `OW11` | `..._OW11.cc` | OW200127_11 KID (STL files in `OW200127_11`) |
+| `2CM5G` | `RISQTutorialDetectorConstruction.cc` | 2CM5G KID (STL files in `examples/2CM5G`) |
+| `140KID`, `80KID` | `..._140KID.cc`, `..._80KID.cc` | 1.5 inch radius circular wafer with KIDs (STL files in `140KID`, `80KID`) |
+
+The STL-based geometries (`SQUAT`, `OW11`, `2CM5G`, `140KID`, `80KID`) read `<stlDir>/<device>/*.STL`, where `stlDir` is `$G4CMP_STL_DIR` if set and `../..` otherwise (the `examples` folder when running from `G4Macros`). All the STL folders (`single_squat`, `2CM5G`, `140KID`, `80KID`, `OW200127_11`, about 78 MB) are copied into `examples/` of this repository; set `G4CMP_STL_DIR` to use another location. The film thickness of the STL parts is the one of the STL files, so `/g4cmp/filmThicknessAl|Nb` only changes the box films (the SQUAT feedline and ground planes; 400 nm by default).
+
+Scan scripts (SLURM, run from `G4Macros`; each needs the program built from the matching geometry, and prints a warning at the end of the log if the `SR--<geometry> (TFR)` line is missing): `bash run_pce_KID.sh` (80KID or 140KID build) and `bash run_pce_OW11.sh` (OW11 build) (`pce.sh` + `pce_KID.mac` / `pce_OW11.mac`, phonons uniform in the Si; no arguments, the results are named after the device found in the log), `bash run_numsensors.sh` (`numsensors.sh` + `numsensorsStudy.mac`, SQUAT or lQPD build, 4 mm chip, results in `SQUAT_...` / `lQPD_...` folders) and `bash run_mems.sh` (`mems.sh` + `memsStudy_2CM5G.mac`, 2CM5G on a 25 x 25 grid over the 2.2 cm chip).
+
+Analysis of these scans: `AnalysisTools/PCE_Analysis_TFR.C` (ROOT) computes PCE = sum of the hit `Energy Deposited` / sum of the primary energy and saves JPGs: a 2D PCE map of the 2CM5G MEMS scan, PCE vs number of sensors (SQUAT and lQPD), and PCE vs number of KIDs (OW11, 80KID, 140KID). Run `root -l -b -q 'PCE_Analysis_TFR.C("/path/to/data")'` from `AnalysisTools`; the data folder defaults to `$G4CMP_DATA_DIR`, else `/sdf/home/s/shilin/mycode`.
+
+Each source file carries detailed comments on every difference from the regular-G4CMP file. The main differences are: the metal is now made of real superconducting volumes (own `G4LatticePhysical`, two-way Si/film, film/film and film/vacuum boundaries, each direction with its own `G4CMPSurfaceProperty`, e.g. Si→Al and Al→Si; Al/Al and Nb/Nb are single surfaces since both sides are the same material; the Si→film and film→Si phonon absorption/reflection probabilities are `dp_lQPD_*ProbSiToFilm` / `*ProbFilmToSi` in `QuasiparticleDetectorParameters.hh`) instead of Kaplan "electrodes", and the Nb parameters used for the Nb films and backplane (`dp_*_Nb` in `QuasiparticleDetectorParameters.hh`) are placeholders that should be validated.
 
 The geometry and output are controlled from macros (all `/g4cmp/` commands must be issued before `/run/initialize`):
 
 | Command | Meaning |
 | ------- | ------- |
 | `/g4cmp/numsensors N` | chip half-width = 0.5 cm / sqrt(N) |
-| `/g4cmp/Al true\|false` | patterned film is Al (true) or Nb (false); the junction/absorber ("shunt" volumes) is always Al |
+| `/g4cmp/Al true\|false` | patterned film is Al (true) or Nb (false, the default); the junction/absorber ("shunt" volumes) is always Al |
 | `/g4cmp/filmThicknessAl X`, `/g4cmp/filmThicknessNb X` | thickness in nm of the Al / Nb films (<= 0: 200 nm). Each metal has its own thickness: the junction/absorber always uses the Al value; the patterned film uses the value of whichever metal `Al` selects, and the Nb backplane has a fixed 200 nm thickness (`dp_lQPD_nbBackplaneThickness` in `QuasiparticleDetectorParameters.hh`), independent of these commands. Films sit on the Si surface, so mid-planes differ if the thicknesses differ, and a QP (which keeps its z) can only cross into a neighboring film of a different thickness if its z is inside that film |
 | `/g4cmp/pAbsProbSideWallSi p`, `/g4cmp/pAbsProbPolishedWallSi p` | phonon absorption probability on the Si side walls / polished faces |
 | `/g4cmp/primFileName f`, `/g4cmp/hitsFileName f` | primary and hit output files (positions in mm, times in ns, energies in eV) |

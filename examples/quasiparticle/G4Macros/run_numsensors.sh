@@ -1,13 +1,24 @@
 #!/bin/bash
 
+# numsensors study for the SQUAT or the lQPD geometry (see numsensors.sh):
+# bash run_numsensors.sh, once per build. Build the geometry you want first:
+# rename QuasiparticleDetectorConstruction_SQUAT.cc (or _lQPD.cc) to
+# QuasiparticleDetectorConstruction.cc and make. numsensors.sh reads the device
+# from the log and names the result folder after it, so SQUAT and lQPD results
+# do not overwrite each other. Wait until the jobs of one geometry have started
+# before rebuilding for the other.
+# Al_z / Nb_z set the thickness of the feedline and ground planes (SQUAT) or of
+# the pattern (lQPD); the SQUAT STL parts keep the thickness of the STL files.
+
 Al_z="100"
 Nb_z="20"
 Al_bools="false"
-numsensors="1 2 5 10 20 30 40 50 60 70 80 90 100 125 150 175 200 225 250 275 300 330 360 390 420"
+numsensors="1 2 5 10 20 40 60 80 100 125 150 175 200 250 300 420"
 
-
-# First parameters:  pAbsProbSideWallSi=0.04  pAbsProbPolishedWallSi=0.0  (SW loss)
-# Second parameters: pAbsProbSideWallSi=0.0   pAbsProbPolishedWallSi=0.01 (PF loss)
+# Wall losses: polished faces absorb 1% of the phonons that hit them (PF loss);
+# the side walls absorb none
+pAbsSW="0.0"
+pAbsPF="0.01"
 
 for alz in $Al_z
 do
@@ -17,16 +28,11 @@ do
         do
             for ns in $numsensors
             do
-                # Config 1
-                echo "$nbz $alz $albool 0.04 0.0 $ns"
-                sbatch ./numsensors.sh "$alz" "$nbz" "$albool" 0.04 0.0 "$ns"
-
-                # Config 2
-                echo "$nbz $alz $albool 0.0 0.01 $ns"
-                sbatch ./numsensors.sh "$alz" "$nbz" "$albool" 0.0 0.01 "$ns"
+                echo "$alz $nbz $albool $pAbsSW $pAbsPF $ns"
+                sbatch ./numsensors.sh "$alz" "$nbz" "$albool" "$pAbsSW" "$pAbsPF" "$ns"
             done
         done
     done
 done
 
-# macro chain, run_numsensors.sh then numsensors.sh then pceStudy.mac
+# macro chain, run_numsensors.sh then numsensors.sh then numsensorsStudy.mac

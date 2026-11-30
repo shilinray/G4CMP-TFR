@@ -27,14 +27,14 @@
 # The step file can be very large for long-lived QPs
 /g4cmp/stepOutput true
 
-# Geometry (see README, lQPD_Nb): 1 sensor, Al patterned film. The Nb
+# Geometry (see README, lQPD_Nb): 1 sensor, Nb patterned film. The Nb
 # backplane thickness is fixed at 200 nm. 0 = default 200 nm for the films.
 /g4cmp/numsensors 1
-/g4cmp/Al true
+/g4cmp/Al false
 /g4cmp/filmThicknessAl 0
 /g4cmp/filmThicknessNb 0
-/g4cmp/pAbsProbSideWallSi 0.0
-/g4cmp/pAbsProbPolishedWallSi 0.0
+/g4cmp/pAbsProbSideWallSi 0.1
+/g4cmp/pAbsProbPolishedWallSi 0.1
 /g4cmp/primFileName photon_primary.txt
 /g4cmp/hitsFileName photon_hits.txt
 

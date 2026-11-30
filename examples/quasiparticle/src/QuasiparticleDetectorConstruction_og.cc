@@ -47,7 +47,7 @@ using namespace QuasiparticleDetectorParameters;
 
 QuasiparticleDetectorConstruction::QuasiparticleDetectorConstruction()
   : fLiquidHelium(0), fSilicon(0), fAluminum(0), fTungsten(0), fCopper(0),
-    fNiobium(0), fWorldPhys(0), topSurfProp(0), topSurfProp2(0), vacSurfProp(0),
+    fNiobium(0), fGermanium(0), fWorldPhys(0), topSurfProp(0), topSurfProp2(0), vacSurfProp(0),
     wallSurfProp(0), copTopSurfProp(0), copTopSurfProp2(0), alNbSurfProp(0),
     fConstructed(false), fVacVacInterface(0), fAlVacInterface(0), fAlAlInterface(0),
     fSiAlInterface(0), fSiCuInterface(0), fSiVacInterface(0), fCuVacInterface(0),

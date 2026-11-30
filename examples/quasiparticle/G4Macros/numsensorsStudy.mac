@@ -1,0 +1,71 @@
+#-----------------------------------------------
+# numsensorsStudy.mac
+#
+# Base macro of the numsensors study for the SQUAT and lQPD geometries
+# (src/QuasiparticleDetectorConstruction_SQUAT.cc or _lQPD.cc, 4 mm thick Si chip). run_numsensors.sh -> numsensors.sh copy this file and
+# fill in with sed (whole lines, so the values here are only placeholders):
+#   /g4cmp/filmThicknessAl|Nb, /g4cmp/Al, /g4cmp/pAbsProbSideWallSi,
+#   /g4cmp/pAbsProbPolishedWallSi, /g4cmp/numsensors, /gps/pos/halfx|halfy,
+#   /g4cmp/primFileName, /g4cmp/hitsFileName
+#
+# The chip half-width is 0.5 cm / sqrt(numsensors) in X and Y, and the Si is
+# 4 mm thick (z = +-2 mm).
+#
+# 5000 phonons are created, one per event: longitudinal phonons (phononL) of
+# 4 meV, starting at a uniformly random point of the chip (a box with the
+# half-widths of the chip in X and Y and half-height 1.999 mm, i.e. the whole
+# thickness) and going in a uniformly random 3D direction. The random seed is
+# fixed (2).
+#------------------------------------------
+
+/run/numberOfThreads 14
+
+/g4cmp/phononBounces 1000000
+# Maximum number of BogoliubovQP boundary bounces (same value as the other TFR
+# example macros)
+/g4cmp/qpBounces 1000000000
+# Do not write the (huge) QuasiparticleStepInformationFile.txt in scans
+/g4cmp/stepOutput false
+/g4cmp/filmThicknessAl 0
+/g4cmp/filmThicknessNb 0
+/g4cmp/Al false
+/g4cmp/pAbsProbSideWallSi 0.0
+/g4cmp/pAbsProbPolishedWallSi 0.01
+/g4cmp/numsensors 1
+/g4cmp/primFileName
+/g4cmp/hitsFileName
+
+/run/initialize
+/tracking/verbose 0
+/run/printProgress 1000
+
+# Process switches (these commands must come AFTER /run/initialize).
+# Polycrystalline grain-boundary scattering is switched off in every TFR
+# example macro; comment the line out to include it.
+/process/inactivate phononPolycrystalElasticScattering
+#/process/inactivate phononScattering
+#/process/inactivate phononDownconversion
+#/process/inactivate scPairBreaking
+#/process/inactivate qpRecombination
+#/process/inactivate qpRadiatesPhonon
+#/process/inactivate qpDiffusion
+#/process/inactivate qpLocalTrapping
+#/process/inactivate qpDiffusionTimeStepper
+
+# Generate 1 phonon per event. Place uniformly throughout the chip
+/gps/number 1
+/gps/particle phononL
+
+/gps/pos/type Volume
+/gps/pos/shape Para
+/random/setSeeds 2
+/gps/ang/type iso
+/gps/pos/centre 0.0 0.0 0.0 cm
+/gps/pos/halfx 0.5 cm
+/gps/pos/halfy 0.5 cm
+/gps/pos/halfz 1.999 mm
+
+#Select energies
+/gps/ene/type Mono
+/gps/energy 0.004 eV
+/run/beamOn 5000

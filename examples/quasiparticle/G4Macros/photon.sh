@@ -35,7 +35,8 @@ seed=7
 Al_bool=false			# /g4cmp/Al false = Nb patterned film
 Al_z=100			# Al film thickness [nm]
 Nb_z=20				# Nb film thickness [nm] (the backplane stays 200 nm)
-pAbsProbPolishedWallSi=0.01	# phonon absorption on the polished Si faces
+pAbsProbSideWallSi=0.1		# phonon absorption on the Si side walls
+pAbsProbPolishedWallSi=0.1	# phonon absorption on the polished Si faces
 run_dir="${1:-/sdf/home/s/shilin/mycode/photon_run/run_${SLURM_JOB_ID}}"
 
 # The built example; change this (or set G4EXE before sbatch) to your build
@@ -78,6 +79,7 @@ echo "Seed:        $seed"
 echo "Al bool:     $Al_bool"
 echo "Al thickness: $Al_z nm"
 echo "Nb thickness: $Nb_z nm"
+echo "pAbsProbSideWallSi: $pAbsProbSideWallSi"
 echo "pAbsProbPolishedWallSi: $pAbsProbPolishedWallSi"
 
 cp "$BaseMacro" "$mName"
@@ -86,6 +88,7 @@ sed -i "s|^/random/setSeeds .*|/random/setSeeds ${seed} $((seed + 1))|" "$mName"
 sed -i "s|^/g4cmp/Al .*|/g4cmp/Al ${Al_bool}|" "$mName"
 sed -i "s|^/g4cmp/filmThicknessAl .*|/g4cmp/filmThicknessAl ${Al_z}|" "$mName"
 sed -i "s|^/g4cmp/filmThicknessNb .*|/g4cmp/filmThicknessNb ${Nb_z}|" "$mName"
+sed -i "s|^/g4cmp/pAbsProbSideWallSi .*|/g4cmp/pAbsProbSideWallSi ${pAbsProbSideWallSi}|" "$mName"
 sed -i "s|^/g4cmp/pAbsProbPolishedWallSi .*|/g4cmp/pAbsProbPolishedWallSi ${pAbsProbPolishedWallSi}|" "$mName"
 
 # The output files (photon_primary.txt, photon_hits.txt and the QP step file)

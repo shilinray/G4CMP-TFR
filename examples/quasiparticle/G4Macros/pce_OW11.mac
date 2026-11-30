@@ -1,0 +1,82 @@
+#-----------------------------------------------
+# pce_OW11.mac
+#
+# Simple phonon collection efficiency (PCE) study for the OW200127_11
+# geometry (2.2 cm x 2.2 cm Si chip with an Al sensor, an Nb KID feedline and
+# the other Nb KIDs; src/QuasiparticleDetectorConstruction_OW11.cc).
+#
+# One 4 meV longitudinal phonon per event is created at a random point of the
+# Si chip, in a random direction. A "hit" is a phonon that enters (or is
+# absorbed on) the Al sensor, i.e. the volume "sensorphysicalshunt". The hits
+# file has one line per hit and the primary file one line per event, so
+#     PCE = (number of distinct events in the hits file) / (events run)
+#
+# The film thickness is the one of the STL files, so there are no Al or film
+# thickness commands. The chip half-width is 1.1 cm / sqrt(numsensors); the
+# wall absorption probabilities are 0 on the side walls and 0.0025 on the
+# polished faces (polished-face loss only).
+#
+# To run it, the program must have been built from this geometry:
+#   git mv/rename src/QuasiparticleDetectorConstruction_OW11.cc to
+#   src/QuasiparticleDetectorConstruction.cc, make, then either run in batch
+#   mode (serial) from G4Macros:
+#       ./g4cmpQuasiparticle pce_OW11.mac
+#   or submit it as a SLURM job (no arguments):
+#       bash run_pce_OW11.sh
+#
+# The log shows "SR--OW11 (TFR): ..." when the right geometry is built. The
+# STL files are read from ../../OW200127_11 (or $G4CMP_STL_DIR/OW200127_11).
+#------------------------------------------
+
+/run/numberOfThreads 14
+
+/g4cmp/phononBounces 1000000
+/g4cmp/qpBounces 1000000000
+# Do not write the (huge) QuasiparticleStepInformationFile.txt in a scan
+/g4cmp/stepOutput false
+
+# 1 sensor: chip half-width 1.1 cm (the /gps/pos/halfx|halfy below must match)
+/g4cmp/numsensors 1
+# Patterned film is Nb (the default); the Al parts stay Al
+/g4cmp/Al false
+# Phonon absorption probability on the Si side walls / polished faces
+/g4cmp/pAbsProbSideWallSi 0.0
+/g4cmp/pAbsProbPolishedWallSi 0.0025
+/g4cmp/primFileName pce_OW11_primary.txt
+/g4cmp/hitsFileName pce_OW11_hits.txt
+
+/run/initialize
+/tracking/verbose 0
+/run/printProgress 1000
+
+# Process switches (these commands must come AFTER /run/initialize).
+# Polycrystalline grain-boundary scattering is switched off in the TFR scan
+# macros; comment the line out to include it.
+/process/inactivate phononPolycrystalElasticScattering
+#/process/inactivate phononScattering
+#/process/inactivate phononDownconversion
+#/process/inactivate scPairBreaking
+#/process/inactivate qpRecombination
+#/process/inactivate qpRadiatesPhonon
+#/process/inactivate qpDiffusion
+#/process/inactivate qpLocalTrapping
+#/process/inactivate qpDiffusionTimeStepper
+
+/random/setSeeds 2
+
+# One phonon per event, uniform in the chip (the Si is 0.1 mm thick, so halfz
+# 0.04 mm stays inside it)
+/gps/number 1
+/gps/particle phononL
+/gps/pos/type Volume
+/gps/pos/shape Para
+/gps/pos/centre 0.0 0.0 0.0 cm
+/gps/pos/halfx 1.1 cm
+/gps/pos/halfy 1.1 cm
+/gps/pos/halfz 0.04 mm
+/gps/ang/type iso
+
+/gps/ene/type Mono
+/gps/energy 0.004 eV
+
+/run/beamOn 10000

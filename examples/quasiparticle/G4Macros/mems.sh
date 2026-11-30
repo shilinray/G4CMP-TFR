@@ -5,72 +5,62 @@
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=15
 #SBATCH --mem-per-cpu=4096
-#SBATCH --time=0-02:00:00
+#SBATCH --time=0-18:00:00
 #SBATCH --gpus 0
-#SBATCH --output=/sdf/home/s/shilin/mycode/slurm_output_261012_mems/slurm-%j.out
+#SBATCH --output=/sdf/home/s/shilin/mycode/slurm_output_261129_mems_2CM5G/slurm-%j.out
+
+# MEMS study with the 2CM5G geometry. The program must have been built from
+# that geometry (rename QuasiparticleDetectorConstruction_2CM5G.cc to
+# QuasiparticleDetectorConstruction.cc and make). The directory of the SLURM
+# output above must exist. The film thickness is the one of the STL files, so
+# there are no Al/Nb thickness or Al arguments any more.
 
 # load SCDMS singularity image module
 
 module load scdms/V05-02
 module list
 
-BaseMacro="memsStudy.mac"
+BaseMacro="memsStudy_2CM5G.mac"
 echo "Macro is: $BaseMacro"
 
-if [ "$#" -lt 8 ]
+if [ "$#" -lt 5 ]
 then
-    echo "Enter Al thickness, Nb thickness, Al bool (true/false), pAbsProbSideWallSi, pAbsProbPolishedWallSi, ix, iy, grid_size"
+    echo "Enter pAbsProbSideWallSi, pAbsProbPolishedWallSi, ix, iy, grid_size"
     exit
 fi
 
-Al_z="$1"
-Nb_z="$2"
-Al_bool="$3"
-pAbsProbSideWallSi="$4"
-pAbsProbPolishedWallSi="$5"
-ix="$6"
-iy="$7"
-grid_size="$8"
+pAbsProbSideWallSi="$1"
+pAbsProbPolishedWallSi="$2"
+ix="$3"
+iy="$4"
+grid_size="$5"
 
-# Compute x and y grid positions for grid_size x grid_size grid on 1cm x 1cm chip
-# Spacing = 1/grid_size cm; first point at -0.5 + 0.5/grid_size cm
-gps_x=$(echo "scale=4; -0.5 + ($ix + 0.5) / $grid_size" | bc -l)
-gps_y=$(echo "scale=4; -0.5 + ($iy + 0.5) / $grid_size" | bc -l)
+# Compute x and y grid positions for a grid_size x grid_size grid on the
+# 2.2 cm x 2.2 cm chip (half-width 1.1 cm, see /g4cmp/numsensors 1 in the macro)
+# Spacing = chip_cm/grid_size cm; first point at -chip_cm/2 + 0.5*spacing cm
+chip_cm=2.2
+gps_x=$(echo "scale=4; -$chip_cm / 2 + ($ix + 0.5) * $chip_cm / $grid_size" | bc -l)
+gps_y=$(echo "scale=4; -$chip_cm / 2 + ($iy + 0.5) * $chip_cm / $grid_size" | bc -l)
 
-if [ "$Al_bool" = "true" ]
+# New directory (TFR physics) so the earlier Kaplan-model results in
+# 261012_run_mems are not overwritten
+base_dir="/sdf/home/s/shilin/mycode/261129_run_mems_2CM5G"
+
+if [ "$pAbsProbPolishedWallSi" = "0.0" ]
 then
-    if [ "$pAbsProbPolishedWallSi" = "0.0" ]
-    then
-        run_dir="/sdf/home/s/shilin/mycode/261012_run_mems/MEMS_Al_SW"
-    elif [ "$pAbsProbSideWallSi" = "0.0" ]
-    then
-        run_dir="/sdf/home/s/shilin/mycode/261012_run_mems/MEMS_Al_PF"
-    elif [ "$pAbsProbSideWallSi" = "$pAbsProbPolishedWallSi" ]
-    then
-        run_dir="/sdf/home/s/shilin/mycode/261012_run_mems/MEMS_Al_SAME"
-    else
-        run_dir="/sdf/home/s/shilin/mycode/261012_run_mems/MEMS_Al_wall_${pAbsProbSideWallSi}_polished_${pAbsProbPolishedWallSi}"
-    fi
+    run_dir="$base_dir/MEMS_2CM5G_SW"
+elif [ "$pAbsProbSideWallSi" = "0.0" ]
+then
+    run_dir="$base_dir/MEMS_2CM5G_PF"
+elif [ "$pAbsProbSideWallSi" = "$pAbsProbPolishedWallSi" ]
+then
+    run_dir="$base_dir/MEMS_2CM5G_SAME"
 else
-    if [ "$pAbsProbPolishedWallSi" = "0.0" ]
-    then
-        run_dir="/sdf/home/s/shilin/mycode/261012_run_mems/MEMS_Al_Nb_SW"
-    elif [ "$pAbsProbSideWallSi" = "0.0" ]
-    then
-        run_dir="/sdf/home/s/shilin/mycode/261012_run_mems/MEMS_Al_Nb_PF"
-    elif [ "$pAbsProbSideWallSi" = "$pAbsProbPolishedWallSi" ]
-    then
-        run_dir="/sdf/home/s/shilin/mycode/261012_run_mems/MEMS_Al_Nb_SAME"
-    else
-        run_dir="/sdf/home/s/shilin/mycode/261012_run_mems/MEMS_Al_Nb_wall_${pAbsProbSideWallSi}_polished_${pAbsProbPolishedWallSi}"
-    fi
+    run_dir="$base_dir/MEMS_2CM5G_wall_${pAbsProbSideWallSi}_polished_${pAbsProbPolishedWallSi}"
 fi
 
-tag="Al${Al_z}_Nb${Nb_z}_ix${ix}_iy${iy}"
+tag="ix${ix}_iy${iy}"
 
-echo "Al thickness: $Al_z"
-echo "Nb thickness: $Nb_z"
-echo "Al bool: $Al_bool"
 echo "pAbsProbSideWallSi: $pAbsProbSideWallSi"
 echo "pAbsProbPolishedWallSi: $pAbsProbPolishedWallSi"
 echo "ix: $ix  iy: $iy"
@@ -81,6 +71,7 @@ mkdir -p "$run_dir"
 fHits="$run_dir/Hits_${tag}.txt"
 fPrimary="$run_dir/Primary_${tag}.txt"
 mName="$run_dir/Run_${tag}.mac"
+logFile="$run_dir/Run_${tag}.log"
 
 echo "Base Macro $BaseMacro"
 echo "Macro File $mName"
@@ -89,16 +80,19 @@ echo "Primary File $fPrimary"
 
 cp $BaseMacro $mName
 
-sed -i "s/filmThicknessAl 0/filmThicknessAl ${Al_z}/g" $mName
-sed -i "s/filmThicknessNb 0/filmThicknessNb ${Nb_z}/g" $mName
-sed -i "s/Al false/Al ${Al_bool}/g" $mName
-sed -i "s/pAbsProbSideWallSi 0.0/pAbsProbSideWallSi ${pAbsProbSideWallSi}/g" $mName
-sed -i "s/pAbsProbPolishedWallSi 0.0/pAbsProbPolishedWallSi ${pAbsProbPolishedWallSi}/g" $mName
+sed -i "s|^/g4cmp/pAbsProbSideWallSi .*|/g4cmp/pAbsProbSideWallSi ${pAbsProbSideWallSi}|" $mName
+sed -i "s|^/g4cmp/pAbsProbPolishedWallSi .*|/g4cmp/pAbsProbPolishedWallSi ${pAbsProbPolishedWallSi}|" $mName
 sed -i "s|GPS_X|${gps_x}|g" $mName
 sed -i "s|GPS_Y|${gps_y}|g" $mName
-sed -i "s|hitsFileName|hitsFileName ${fHits}|g" $mName
-sed -i "s|primFileName|primFileName ${fPrimary}|g" $mName
+sed -i "s|^/g4cmp/hitsFileName|/g4cmp/hitsFileName ${fHits}|" $mName
+sed -i "s|^/g4cmp/primFileName|/g4cmp/primFileName ${fPrimary}|" $mName
 
 apptainer exec /sdf/group/supercdms/software/releases/cdmsfull_V05-02.sif \
   /sdf/home/s/shilin/mycode/TFR/G4CMP/examples/quasiparticle/quasiparticle-lQPD_Nb-build/g4cmpQuasiparticle \
-  "$mName"
+  "$mName" 2>&1 | tee "$logFile"
+
+# The 2CM5G geometry prints "SR--2CM5G (TFR)" when it is constructed
+if ! grep -q "SR--2CM5G (TFR)" "$logFile"
+then
+    echo "WARNING: the log has no 'SR--2CM5G (TFR)' line: the program was not built from the 2CM5G geometry, so these results are NOT for 2CM5G"
+fi

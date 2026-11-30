@@ -1,0 +1,64 @@
+#-----------------------------------------------
+# memsStudy_2CM5G.mac
+#
+# Base macro of the MEMS study for the 2CM5G geometry (2.2 cm x 2.2 cm Si chip
+# with an Al KID and an Nb feedline; src/QuasiparticleDetectorConstruction_2CM5G.cc).
+# The program must have been built from that geometry (rename it to
+# QuasiparticleDetectorConstruction.cc and make). run_mems.sh -> mems.sh copy
+# this file and fill in with sed:
+#   GPS_X, GPS_Y                      the grid point (cm)
+#   pAbsProbSideWallSi, pAbsProbPolishedWallSi   the wall losses (any value)
+#   primFileName, hitsFileName        the output files
+#
+# 10000 4 meV longitudinal phonons are created at the grid point, in random
+# directions. The film thickness is the one of the STL files, so there are no
+# Al or film thickness commands.
+#------------------------------------------
+
+/run/numberOfThreads 14
+
+/g4cmp/phononBounces 1000000
+# Maximum number of BogoliubovQP boundary bounces (same value as the other TFR
+# example macros)
+/g4cmp/qpBounces 1000000000
+# Do not write the (huge) QuasiparticleStepInformationFile.txt in scans
+/g4cmp/stepOutput false
+# Patterned film is Nb (the default); the Al parts stay Al
+/g4cmp/Al false
+/g4cmp/pAbsProbSideWallSi 0.1
+/g4cmp/pAbsProbPolishedWallSi 0.1
+# 1 sensor: chip half-width 1.1 cm (mems.sh assumes the same 2.2 cm chip)
+/g4cmp/numsensors 1
+/g4cmp/primFileName
+/g4cmp/hitsFileName
+
+/run/initialize
+/tracking/verbose 0
+/run/printProgress 1000
+
+# Process switches (these commands must come AFTER /run/initialize).
+# Polycrystalline grain-boundary scattering is switched off in every TFR
+# example macro; comment the line out to include it.
+/process/inactivate phononPolycrystalElasticScattering
+#/process/inactivate phononScattering
+#/process/inactivate phononDownconversion
+#/process/inactivate scPairBreaking
+#/process/inactivate qpRecombination
+#/process/inactivate qpRadiatesPhonon
+#/process/inactivate qpDiffusion
+#/process/inactivate qpLocalTrapping
+#/process/inactivate qpDiffusionTimeStepper
+
+# Generate 1 phonon per event from a point on a grid across the 2.2 cm x 2.2 cm chip
+/gps/number 1
+/gps/particle phononL
+
+/gps/pos/type Point
+/random/setSeeds 2
+/gps/ang/type iso
+/gps/pos/centre GPS_X GPS_Y 0.0 cm
+
+#Select energies
+/gps/ene/type Mono
+/gps/energy 0.004 eV 
+/run/beamOn 5000

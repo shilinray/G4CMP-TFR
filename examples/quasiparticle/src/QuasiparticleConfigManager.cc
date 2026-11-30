@@ -31,7 +31,7 @@ QuasiparticleConfigManager* QuasiparticleConfigManager::Instance() {
 QuasiparticleConfigManager::QuasiparticleConfigManager()
   : Hit_file(getenv("G4CMP_HIT_FILE")?getenv("G4CMP_HIT_FILE"):"phonon_hits.txt"),
     Primary_file(getenv("G4CMP_PRIMARY_FILE")?getenv("G4CMP_PRIMARY_FILE"):"phonon_primary.txt"),
-    filmThicknessAl(-1.0), filmThicknessNb(-1.0), Al(true),
+    filmThicknessAl(-1.0), filmThicknessNb(-1.0), Al(false),
     pAbsProbSideWallSi(-1.0), pAbsProbPolishedWallSi(-1.0), numsensors(-1.0),
     StepOutput(true),	// Default keeps the original TFR behavior (step file written)
     messenger(new QuasiparticleConfigMessenger(this)) {;}

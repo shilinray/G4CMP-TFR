@@ -42,6 +42,7 @@ private:
   G4Material* fTungsten;
   G4Material* fCopper;
   G4Material* fNiobium;
+  G4Material* fGermanium;	// Only used by the sQPD geometry (Ge crystal)
   G4VPhysicalVolume* fWorldPhys;
 
   //Interfaces for Examples 1-6
@@ -67,10 +68,12 @@ private:
   G4CMPSurfaceProperty* fCuVacInterface;
 
   //--------------------------------------------------------------------------
-  // Members added for the lQPD_Nb geometry
-  // (QuasiparticleDetectorConstruction_lQPD_Nb.cc, selected with the CMake
-  // option -DQUASIPARTICLE_GEOMETRY=lQPD_Nb). They are unused (and stay null)
-  // by the resonator geometry in QuasiparticleDetectorConstruction.cc.
+  // Members added for the TFR ports of the RISQTutorial chip geometries
+  // (lQPD_Nb in QuasiparticleDetectorConstruction.cc, and the alternatives
+  // QuasiparticleDetectorConstruction_<name>.cc selected with the CMake option
+  // -DQUASIPARTICLE_GEOMETRY=<name>: lQPD, sQPD, SQUAT, OW11, 2CM5G, 140KID,
+  // 80KID). They are unused (and stay null) by the resonator geometry in
+  // QuasiparticleDetectorConstruction_og.cc.
   //--------------------------------------------------------------------------
   G4Material* fAir;		// Air boxes next to the Si side walls
   G4Material* fVacuum;		// World material (true vacuum)
