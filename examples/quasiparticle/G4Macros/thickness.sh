@@ -1,7 +1,7 @@
 #!/bin/bash
 
 #SBATCH --partition=roma
-#SBATCH --account=supercdms:default
+#SBATCH --account=supercdms:analysis
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=21
 #SBATCH --mem-per-cpu=4096
