@@ -12,8 +12,10 @@
 
 #include <fstream>
 #include <set>
+#include <unordered_map>
 
 class G4Step;
+class G4Track;
 
 class QuasiparticleSteppingAction : public G4UserSteppingAction
 {
@@ -25,8 +27,13 @@ public:
   void ExportStepInformation( const G4Step * step );
 
   // PCE bookkeeping: writes one line (hits-file format) the first time a
-  // BogoliubovQP inside a "shunt" volume has an energy within 10% of the gap
+  // BogoliubovQP inside a "shunt" volume has an energy within 1% of the gap
   void RecordQPNearGap( const G4Step * step );
+
+  // Called on the first step of every track: remembers whether the track has
+  // a qpRecombination in its ancestry (a recombination phonon, or anything
+  // descended from one)
+  void RegisterLineage( const G4Track * track );
 
 private:
 
@@ -35,6 +42,14 @@ private:
   std::set<G4int> fQPCounted;		// track IDs already written, this event
   G4int fQPCountedRun;
   G4int fQPCountedEvent;
+
+  // track ID -> descended from a recombination phonon? (this event only)
+  std::unordered_map<G4int,G4bool> fRecombLineage;
+  G4int fLineageRun;
+  G4int fLineageEvent;
+
+  // Forget the per-event bookkeeping when a new event has started
+  void ResetIfNewEvent();
 
   //Step info output file
   std::ofstream fOutputFile;

@@ -20,6 +20,9 @@
 #include "G4RunManager.hh"
 #include "G4StepPoint.hh"
 #include "G4CMPBogoliubovQP.hh"
+#include "G4CMPProcessSubType.hh"
+#include "G4VProcess.hh"
+#include "G4Event.hh"
 #include "G4CMPVTrackInfo.hh"
 #include "G4LatticeManager.hh"
 #include "G4LatticePhysical.hh"
@@ -30,7 +33,7 @@
 //....oooOO0OOooo........oooOO0OOooo........oooOO0OOooo........oooOO0OOooo....
 //Default constructor
 QuasiparticleSteppingAction::QuasiparticleSteppingAction()
-  : fQPCountedRun(-1), fQPCountedEvent(-1) {
+  : fQPCountedRun(-1), fQPCountedEvent(-1), fLineageRun(-1), fLineageEvent(-1) {
   // The step file is no longer opened here: this constructor runs in main()
   // (G4VUserActionInitialization::Build) BEFORE any macro is read, so the
   // user could not yet have issued /g4cmp/stepOutput false. The file is
@@ -46,6 +49,7 @@ QuasiparticleSteppingAction::~QuasiparticleSteppingAction() {
 void QuasiparticleSteppingAction::UserSteppingAction(const G4Step* step) {
 
   // PCE bookkeeping (independent of /g4cmp/stepOutput)
+  if (step->GetTrack()->GetCurrentStepNumber() == 1) RegisterLineage(step->GetTrack());
   RecordQPNearGap(step);
 
   // /g4cmp/stepOutput false  ->  skip the (very large) QP step file. This is
@@ -62,15 +66,51 @@ void QuasiparticleSteppingAction::UserSteppingAction(const G4Step* step) {
   return;
 }
 
+// New event: forget the tracks counted and the lineage flags (track IDs are
+// reused in every event)
+void QuasiparticleSteppingAction::ResetIfNewEvent() {
+  G4RunManager* runMan = G4RunManager::GetRunManager();
+  const G4int runNo = runMan->GetCurrentRun()->GetRunID();
+  const G4int eventNo = runMan->GetCurrentEvent()->GetEventID();
+  if (runNo != fQPCountedRun || eventNo != fQPCountedEvent) {
+    fQPCounted.clear();
+    fQPCountedRun = runNo;
+    fQPCountedEvent = eventNo;
+  }
+  if (runNo != fLineageRun || eventNo != fLineageEvent) {
+    fRecombLineage.clear();
+    fLineageRun = runNo;
+    fLineageEvent = eventNo;
+  }
+}
+
+// A track is "from recombination" if it was created by the qpRecombination
+// process, or if its parent is. A parent always has its first step before its
+// secondaries, so the parent's flag is known when a track starts.
+void QuasiparticleSteppingAction::RegisterLineage(const G4Track* track) {
+  ResetIfNewEvent();
+
+  G4bool fromRecombination = false;
+  const G4VProcess* creator = track->GetCreatorProcess();
+  if (creator && creator->GetProcessSubType() == fQPRecombinationProcess) {
+    fromRecombination = true;
+  } else {
+    const auto parent = fRecombLineage.find(track->GetParentID());
+    if (parent != fRecombLineage.end()) fromRecombination = parent->second;
+  }
+  fRecombLineage[track->GetTrackID()] = fromRecombination;
+}
+
 // A QP counts towards the PCE the first time (per track and event) that its
-// energy is within 10% of the gap of the superconductor while it is in a
+// energy is within 1% of the gap of the superconductor while it is in a
 // "shunt" volume. The QP energy of G4CMP is measured from zero (a QP at the
-// gap has energy = gap), so the condition is  E <= (1 + 0.10) * gap.
+// gap has energy = gap), so the condition is  E <= (1 + 0.01) * gap.
 // The energy written is the QP energy, in the column "Energy Deposited" of the
 // hits-file format, to the file "QP" + <name of the hits file>
-// (Hits_X.txt -> QPHits_X.txt).
+// (Hits_X.txt -> QPHits_X.txt). The last column says whether the QP descends
+// from a recombination phonon (1) or not (0), see RegisterLineage.
 void QuasiparticleSteppingAction::RecordQPNearGap(const G4Step* step) {
-  const G4double nearGapFraction = 0.10;
+  const G4double nearGapFraction = 0.01;
 
   const G4Track* track = step->GetTrack();
   if (track->GetDefinition() != G4CMPBogoliubovQP::Definition()) return;
@@ -93,15 +133,15 @@ void QuasiparticleSteppingAction::RecordQPNearGap(const G4Step* step) {
   if (energy > limit) energy = postSP->GetKineticEnergy();
   if (energy <= 0. || energy > limit) return;
 
+  ResetIfNewEvent();
+  if (!fQPCounted.insert(track->GetTrackID()).second) return;
+
   G4RunManager* runMan = G4RunManager::GetRunManager();
   const G4int runNo = runMan->GetCurrentRun()->GetRunID();
   const G4int eventNo = runMan->GetCurrentEvent()->GetEventID();
-  if (runNo != fQPCountedRun || eventNo != fQPCountedEvent) {
-    fQPCounted.clear();
-    fQPCountedRun = runNo;
-    fQPCountedEvent = eventNo;
-  }
-  if (!fQPCounted.insert(track->GetTrackID()).second) return;
+  const auto lineage = fRecombLineage.find(track->GetTrackID());
+  const G4int fromRecombination =
+    (lineage != fRecombLineage.end() && lineage->second) ? 1 : 0;
 
   if (!fQPNearGapFile.is_open()) {
     G4String name = QuasiparticleConfigManager::GetHitOutput();
@@ -111,7 +151,7 @@ void QuasiparticleSteppingAction::RecordQPNearGap(const G4Step* step) {
     fQPNearGapFile << "Run ID,Event ID,Track ID,Particle Name,Start Energy [eV],"
                    << "Start X [mm],Start Y [mm],Start Z [mm],Start Time [ns],"
                    << "Energy Deposited [eV],Track Weight,End X [mm],End Y [mm],"
-                   << "End Z [mm],Final Time [ns]\n";
+                   << "End Z [mm],Final Time [ns],From Recombination\n";
   }
 
   const G4ThreeVector& a = preSP->GetPosition();
@@ -124,7 +164,7 @@ void QuasiparticleSteppingAction::RecordQPNearGap(const G4Step* step) {
                  << energy/CLHEP::eV << ' ' << track->GetWeight() << ' '
                  << b.x()/CLHEP::mm << ' ' << b.y()/CLHEP::mm << ' '
                  << b.z()/CLHEP::mm << ' ' << postSP->GetGlobalTime()/CLHEP::ns
-                 << '\n';
+                 << ' ' << fromRecombination << '\n';
 }
 
 // Do a set of queries of information to test for anharmonic decay

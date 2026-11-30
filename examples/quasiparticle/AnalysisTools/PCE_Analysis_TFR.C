@@ -13,12 +13,17 @@
 //     PCE = (sum of the energy of the quasiparticles counted in the sensor
 //           volumes) / (sum of the energy of all primaries)
 // A quasiparticle (QP) is counted once (per track and event), the first time
-// its energy is within 10% of the gap (E <= 1.1 * gap) while it is in a
+// its energy is within 1% of the gap (E <= 1.01 * gap) while it is in a
 // sensor ("shunt") volume; its energy at that moment is what is summed. This
 // is written by QuasiparticleSteppingAction::RecordQPNearGap to
 // QPHits_*.txt (hits-file format), next to the Hits_*.txt of the run. The
 // phonon hits (Hits_*.txt) are not used for the PCE, and runs made before this
 // file existed have to be repeated.
+// The last column of QPHits_*.txt says whether the QP descends from a
+// recombination phonon (a phonon created by qpRecombination, or anything
+// descended from one). The studies also plot the PCE split into the part from
+// QPs with a recombination in their ancestry ("recombination") and the rest
+// ("no recombination"): *_RecombSplit_* files.
 //
 // Input: the QPHits_*.txt / Primary_*.txt files written by the runs (positions
 // in mm, energies in eV). They are on the cluster under
@@ -89,6 +94,9 @@ struct PCEResult
   int nHits = 0;
   double totalPrimaryEnergy_eV = 0.;
   double totalHitEnergy_eV = 0.;
+  double totalRecombEnergy_eV = 0.;	// part of it from recombination lineage
+  double pceRecomb = 0.;		// fractions (0..1) of the primary energy
+  double pceOther = 0.;
   double primX_mm = 0.;		// position of the last primary (mems: all equal)
   double primY_mm = 0.;
 };
@@ -98,7 +106,7 @@ struct PCEResult
 // whitespace separated numbers:
 //   primary: runID eventID particle energy[eV] X Y Z T
 //   QPHits:  runID eventID trackID particle startE startX startY startZ startT
-//            eDep[eV] weight endX endY endZ endT
+//            eDep[eV] weight endX endY endZ endT fromRecombination(0/1)
 PCEResult ComputePCE(const std::string& primaryFilename, const std::string& hitsFilename)
 {
   PCEResult res;
@@ -133,6 +141,9 @@ PCEResult ComputePCE(const std::string& primaryFilename, const std::string& hits
     double startE, sx, sy, sz, st, eDep, weight, ex, ey, ez, et;
     if (!(iss >> run >> event >> track >> particle >> startE >> sx >> sy >> sz >> st
               >> eDep >> weight >> ex >> ey >> ez >> et)) continue;
+    int fromRecombination = 0;		// last column (missing in old files)
+    iss >> fromRecombination;
+    if (fromRecombination) res.totalRecombEnergy_eV += eDep;
     hitEnergy[EventKey(run, event)] += eDep;
     res.totalHitEnergy_eV += eDep;
     ++res.nHits;
@@ -146,6 +157,8 @@ PCEResult ComputePCE(const std::string& primaryFilename, const std::string& hits
   if (res.nEvents == 0 || res.totalPrimaryEnergy_eV <= 0.) return res;
 
   res.pce = res.totalHitEnergy_eV / res.totalPrimaryEnergy_eV;
+  res.pceRecomb = res.totalRecombEnergy_eV / res.totalPrimaryEnergy_eV;
+  res.pceOther = res.pce - res.pceRecomb;
 
   res.ok = true;
   return res;
@@ -167,6 +180,35 @@ void StyleGraph(TGraph* g, int color, int markerStyle = 20)
   g->SetLineWidth(2);
   g->SetMarkerStyle(markerStyle);
   g->SetMarkerSize(1.0);
+}
+
+// PCE [%] split into total / recombination lineage / no recombination, vs x
+void SaveSplitPlot(const std::string& outDir, const std::string& name,
+                   const std::string& title, const std::vector<double>& x,
+                   const std::vector<double>& total, const std::vector<double>& recomb,
+                   const std::vector<double>& other, bool logx = false)
+{
+  if (x.empty()) return;
+  TMultiGraph* mg = new TMultiGraph(("mg_" + name).c_str(), title.c_str());
+  TLegend* leg = new TLegend(0.55, 0.72, 0.88, 0.88);
+  leg->SetBorderSize(1);
+  leg->SetFillStyle(0);
+  const std::vector<double>* ys[3] = {&total, &recomb, &other};
+  const char* labels[3] = {"total", "from recombination", "no recombination"};
+  const int colors[3] = {kBlack, kRed + 1, kBlue + 1};
+  for (int i = 0; i < 3; ++i) {
+    TGraph* g = new TGraph((int)x.size(), x.data(), ys[i]->data());
+    StyleGraph(g, colors[i], 20 + i);
+    mg->Add(g, "LP");
+    leg->AddEntry(g, labels[i], "lp");
+  }
+  TCanvas* c = new TCanvas(("c_" + name).c_str(), title.c_str(), 900, 700);
+  c->SetGrid();
+  if (logx) c->SetLogx();
+  mg->Draw("A");
+  leg->Draw();
+  SaveJpg(c, outDir, name);
+  delete c;
 }
 
 } // namespace PCEAnalysis
@@ -207,6 +249,11 @@ void Mems_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_plots",
         grid_size, -chipHalfWidth_mm, chipHalfWidth_mm,
         grid_size, -chipHalfWidth_mm, chipHalfWidth_mm);
     h_pce->SetDirectory(nullptr);
+    TH2F* h_frac = (TH2F*)h_pce->Clone(TString::Format("h_recombfrac_%s", cfg.dirName.c_str()));
+    h_frac->SetDirectory(nullptr);
+    h_frac->SetTitle(TString::Format(
+        "2CM5G: share of the PCE from recombination lineage, %s;X [mm];Y [mm];[%% of PCE]",
+        cfg.label.c_str()));
 
     gSystem->mkdir(outDir.c_str(), true);
     std::ofstream tableOut(TString::Format("%s/Mems_PCE_table_%s.txt", outDir.c_str(),
@@ -227,6 +274,7 @@ void Mems_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_plots",
         }
         // All primaries of a run start at the same grid point
         h_pce->Fill(r.primX_mm, r.primY_mm, 100. * r.pce);
+        if (r.pce > 0.) h_frac->Fill(r.primX_mm, r.primY_mm, 100. * r.pceRecomb / r.pce);
         tableOut << ix << "\t" << iy << "\t" << r.primX_mm << "\t" << r.primY_mm << "\t"
                  << r.nEvents << "\t" << 100. * r.pce << "\n";
         sumPCE += 100. * r.pce;
@@ -252,8 +300,14 @@ void Mems_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_plots",
     h_pce->GetZaxis()->SetTitleOffset(1.3);
     h_pce->Draw("COLZ");
     SaveJpg(c, outDir, "Mems_PCE_" + cfg.dirName);
+    h_frac->GetZaxis()->SetTitleOffset(1.3);
+    h_frac->SetMinimum(0.);
+    h_frac->SetMaximum(100.);
+    h_frac->Draw("COLZ");
+    SaveJpg(c, outDir, "Mems_RecombSplit_" + cfg.dirName);
     delete c;
     delete h_pce;
+    delete h_frac;
   }
 }
 
@@ -311,7 +365,7 @@ void NumSensors_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_pl
 
   int nDrawn = 0;
   for (const Config& config : configs) {
-    std::vector<double> sensors, areas, pces;
+    std::vector<double> sensors, areas, pces, pcesRecomb, pcesOther;
     const std::string runDir = baseRunDir + "/" + config.directory;
 
     for (int ns : numSensors) {
@@ -326,6 +380,8 @@ void NumSensors_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_pl
       sensors.push_back(ns);
       areas.push_back(1.0 / ns);	// chip area [cm^2] = (2 * 0.5 cm / sqrt(ns))^2
       pces.push_back(100. * r.pce);
+      pcesRecomb.push_back(100. * r.pceRecomb);
+      pcesOther.push_back(100. * r.pceOther);
       std::cout << config.label << "  ns=" << ns << "  PCE=" << 100. * r.pce << " %" << std::endl;
     }
     if (sensors.empty()) continue;
@@ -334,11 +390,16 @@ void NumSensors_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_pl
     {
       std::ofstream tableOut(TString::Format("%s/PCE_table_%s.txt", outDir.c_str(),
                                              config.directory.c_str()).Data());
-      tableOut << "NumSensors\tArea[cm2]\tPCE[%]\n";
+      tableOut << "NumSensors\tArea[cm2]\tPCE[%]\tPCE_recombination[%]\tPCE_no_recombination[%]\n";
       for (size_t i = 0; i < sensors.size(); ++i) {
-        tableOut << (int)sensors[i] << "\t" << areas[i] << "\t" << pces[i] << "\n";
+        tableOut << (int)sensors[i] << "\t" << areas[i] << "\t" << pces[i] << "\t"
+                 << pcesRecomb[i] << "\t" << pcesOther[i] << "\n";
       }
     }
+    SaveSplitPlot(outDir, "PCE_RecombSplit_" + config.directory,
+                  "PCE from recombination phonons vs the rest (" + config.label +
+                  ");Number of sensors;PCE [%]",
+                  sensors, pces, pcesRecomb, pcesOther);
 
     TGraph* g_ns = new TGraph((int)sensors.size(), sensors.data(), pces.data());
     g_ns->SetName(TString::Format("g_pce_vs_ns_%s", config.directory.c_str()));
@@ -449,10 +510,10 @@ void KID_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_plots",
   gStyle->SetOptStat(0);
   gSystem->mkdir(outDir.c_str(), true);
 
-  std::vector<double> x, y;
+  std::vector<double> x, y, yRecomb, yOther;
   std::vector<std::string> names;
   std::ofstream tableOut(outDir + "/PCE_vs_NumKIDs_table.txt");
-  tableOut << "Device\tNumKIDs\tnEvents\tPCE[%]\n";
+  tableOut << "Device\tNumKIDs\tnEvents\tPCE[%]\tPCE_recombination[%]\tPCE_no_recombination[%]\n";
 
   for (const Device& d : devices) {
     const std::string dir = baseRunDir + "/" + d.dir;
@@ -464,13 +525,19 @@ void KID_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_plots",
     }
     x.push_back(d.nKIDs);
     y.push_back(100. * r.pce);
+    yRecomb.push_back(100. * r.pceRecomb);
+    yOther.push_back(100. * r.pceOther);
     names.push_back(d.name);
     std::cout << d.name << "  nKIDs=" << d.nKIDs << "  events=" << r.nEvents
               << "  PCE=" << 100. * r.pce << " %" << std::endl;
     tableOut << d.name << "\t" << d.nKIDs << "\t" << r.nEvents << "\t"
-             << 100. * r.pce << "\n";
+             << 100. * r.pce << "\t" << 100. * r.pceRecomb << "\t"
+             << 100. * r.pceOther << "\n";
   }
   if (x.empty()) return;
+  SaveSplitPlot(outDir, "PCE_RecombSplit_NumKIDs",
+                "PCE from recombination phonons vs the rest;Number of KIDs;PCE [%]",
+                x, y, yRecomb, yOther);
 
   TGraph* g = new TGraph((int)x.size(), x.data(), y.data());
   g->SetName("g_pce_vs_numKIDs");
