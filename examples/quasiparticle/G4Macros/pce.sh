@@ -70,7 +70,18 @@ sed -i "s|^/g4cmp/hitsFileName .*|/g4cmp/hitsFileName ${fHits}|" "$mName"
 
 : "${G4EXE:=/sdf/home/s/shilin/mycode/TFR/G4CMP/examples/quasiparticle/quasiparticle-lQPD_Nb-build/g4cmpQuasiparticle}"
 
+# G4CMP environment (only set when not already set in your shell). The
+# container sets its own G4CMP library path and CrystalMaps location, and they
+# win over anything exported outside, so they are set inside the container,
+# right before the program starts. Without this the program loads the
+# container's G4CMP, which lacks the TFR commands (e.g. /g4cmp/qpBounces).
+: "${G4CMPINSTALL:=/sdf/home/s/shilin/mycode/TFR/G4CMP_install/share/G4CMP}"
+: "${G4CMPLIB:=/sdf/home/s/shilin/mycode/TFR/G4CMP_install/lib}"
+: "${G4LATTICEDATA:=$G4CMPINSTALL/CrystalMaps}"
+
 apptainer exec /sdf/group/supercdms/software/releases/cdmsfull_V05-02.sif \
+  env LD_LIBRARY_PATH="$G4CMPLIB:$LD_LIBRARY_PATH" \
+      G4LATTICEDATA="$G4LATTICEDATA" G4CMPINSTALL="$G4CMPINSTALL" \
   "$G4EXE" "$mName" 2>&1 | tee "$logFile"
 
 # Every geometry prints "SR--<device> (TFR)" when it is constructed
