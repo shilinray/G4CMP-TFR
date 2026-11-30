@@ -21,7 +21,7 @@
 #
 # The device that was built (80KID, 140KID or OW11) is read from the
 # "SR--<device> (TFR)" line of the log after the run, and the output files are
-# named after it: Hits_<device>.txt, Primary_<device>.txt, Run_<device>.mac,
+# named after it: Hits_<device>.txt, QPHits_<device>.txt, Primary_<device>.txt, Run_<device>.mac,
 # Run_<device>.log in /sdf/home/s/shilin/mycode/261129_run_pce/PCE_<kind>.
 # <kind> is KID for pce_KID.mac and OW11 for pce_OW11.mac. An older result of
 # the same device is overwritten.
@@ -103,10 +103,10 @@ then
 fi
 
 echo "Device: $device"
-for f in Hits Primary
+for f in Hits QPHits Primary
 do
     mv "$run_dir/${f}_${tmp}.txt" "$run_dir/${f}_${device}.txt"
 done
 mv "$mName" "$run_dir/Run_${device}.mac"
 mv "$logFile" "$run_dir/Run_${device}.log"
-echo "Results: $run_dir/Hits_${device}.txt  $run_dir/Primary_${device}.txt"
+echo "Results: $run_dir/Hits_${device}.txt  $run_dir/QPHits_${device}.txt  $run_dir/Primary_${device}.txt"

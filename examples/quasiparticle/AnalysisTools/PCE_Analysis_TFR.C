@@ -9,24 +9,28 @@
 //   KID_PCEStudy()         PCE vs number of KIDs: OW11, 80KID, 140KID
 //                          (run_pce_OW11.sh, run_pce_KID.sh)
 //
-// Metric (the same as Mems_PCEStudy / NumSensors_PCEStudy in
-// RISQTutorialAnalysis_lQPD_Nb.cc):
-//     PCE = (sum of "Energy Deposited" of all hits) / (sum of the energy of
-//           all primaries)
-// i.e. the fraction of the initial phonon energy that entered (or was
-// absorbed on) the sensor ("shunt") volumes.
+// Metric:
+//     PCE = (sum of the energy of the quasiparticles counted in the sensor
+//           volumes) / (sum of the energy of all primaries)
+// A quasiparticle (QP) is counted once (per track and event), the first time
+// its energy is within 10% of the gap (E <= 1.1 * gap) while it is in a
+// sensor ("shunt") volume; its energy at that moment is what is summed. This
+// is written by QuasiparticleSteppingAction::RecordQPNearGap to
+// QPHits_*.txt (hits-file format), next to the Hits_*.txt of the run. The
+// phonon hits (Hits_*.txt) are not used for the PCE, and runs made before this
+// file existed have to be repeated.
 //
-// Input: the Hits_*.txt / Primary_*.txt files written by the runs (positions
+// Input: the QPHits_*.txt / Primary_*.txt files written by the runs (positions
 // in mm, energies in eV). They are on the cluster under
 //     /sdf/home/s/shilin/mycode/
 // (not in git). Run this macro there, or copy the 261129_run_* folders to your
 // computer and point the macro at the parent folder: the data folder is the
 // first argument, else the environment variable G4CMP_DATA_DIR, else the
 // cluster path above. Expected layout:
-//   <data>/261129_run_mems_2CM5G/MEMS_2CM5G_SW|PF/Hits_ix<i>_iy<j>.txt
-//   <data>/261129_run_numsensors_TFR/SQUAT_Al_Nb_PF|lQPD_Al_Nb_PF/Hits_Al200_ns<N>.txt
-//   <data>/261129_run_pce/PCE_OW11/Hits_OW11.txt
-//   <data>/261129_run_pce/PCE_KID/Hits_80KID.txt, Hits_140KID.txt
+//   <data>/261129_run_mems_2CM5G/MEMS_2CM5G_SW|PF/QPHits_ix<i>_iy<j>.txt
+//   <data>/261129_run_numsensors_TFR/SQUAT_Al_Nb_PF|lQPD_Al_Nb_PF/QPHits_Al200_ns<N>.txt
+//   <data>/261129_run_pce/PCE_OW11/QPHits_OW11.txt
+//   <data>/261129_run_pce/PCE_KID/QPHits_80KID.txt, QPHits_140KID.txt
 // (each with the matching Primary_*.txt).
 //
 // All plots are saved as .jpg in the output folder (default PCE_plots).
@@ -76,7 +80,7 @@ std::string ResolveDataRoot(const std::string& dataRoot)
 }
 
 //---------------------------------------------------------------------------------------
-// Result of one run (one Primary file + one Hits file)
+// Result of one run (one Primary file + one QPHits file)
 struct PCEResult
 {
   bool ok = false;
@@ -93,7 +97,7 @@ struct PCEResult
 // The header lines of both files start with "Run"; all the other lines are
 // whitespace separated numbers:
 //   primary: runID eventID particle energy[eV] X Y Z T
-//   hits:    runID eventID trackID particle startE startX startY startZ startT
+//   QPHits:  runID eventID trackID particle startE startX startY startZ startT
 //            eDep[eV] weight endX endY endZ endT
 PCEResult ComputePCE(const std::string& primaryFilename, const std::string& hitsFilename)
 {
@@ -216,7 +220,7 @@ void Mems_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_plots",
       for (int iy = 0; iy < grid_size; ++iy) {
         const std::string tag = "ix" + std::to_string(ix) + "_iy" + std::to_string(iy);
         const PCEResult r = ComputePCE(baseDir + "/Primary_" + tag + ".txt",
-                                       baseDir + "/Hits_" + tag + ".txt");
+                                       baseDir + "/QPHits_" + tag + ".txt");
         if (!r.ok) {
           ++nMissing;
           continue;
@@ -313,7 +317,7 @@ void NumSensors_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_pl
     for (int ns : numSensors) {
       const std::string tag = "Al" + std::to_string(al) + "_ns" + std::to_string(ns);
       const PCEResult r = ComputePCE(runDir + "/Primary_" + tag + ".txt",
-                                     runDir + "/Hits_" + tag + ".txt");
+                                     runDir + "/QPHits_" + tag + ".txt");
       if (!r.ok) {
         std::cerr << "Skipping ns=" << ns << " for " << config.label
                   << ": missing or empty primary/hit file in " << runDir << std::endl;
@@ -453,7 +457,7 @@ void KID_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_plots",
   for (const Device& d : devices) {
     const std::string dir = baseRunDir + "/" + d.dir;
     const PCEResult r = ComputePCE(dir + "/Primary_" + d.name + ".txt",
-                                   dir + "/Hits_" + d.name + ".txt");
+                                   dir + "/QPHits_" + d.name + ".txt");
     if (!r.ok) {
       std::cerr << "KID_PCEStudy: no data for " << d.name << " in " << dir << std::endl;
       continue;

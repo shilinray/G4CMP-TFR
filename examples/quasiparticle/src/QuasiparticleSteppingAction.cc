@@ -19,13 +19,18 @@
 
 #include "G4RunManager.hh"
 #include "G4StepPoint.hh"
+#include "G4CMPBogoliubovQP.hh"
 #include "G4CMPVTrackInfo.hh"
+#include "G4LatticeManager.hh"
+#include "G4LatticePhysical.hh"
+#include "G4VPhysicalVolume.hh"
 #include "G4CMPTrackUtils.hh"
 #include "QuasiparticleConfigManager.hh"
 
 //....oooOO0OOooo........oooOO0OOooo........oooOO0OOooo........oooOO0OOooo....
 //Default constructor
-QuasiparticleSteppingAction::QuasiparticleSteppingAction() {
+QuasiparticleSteppingAction::QuasiparticleSteppingAction()
+  : fQPCountedRun(-1), fQPCountedEvent(-1) {
   // The step file is no longer opened here: this constructor runs in main()
   // (G4VUserActionInitialization::Build) BEFORE any macro is read, so the
   // user could not yet have issued /g4cmp/stepOutput false. The file is
@@ -34,10 +39,14 @@ QuasiparticleSteppingAction::QuasiparticleSteppingAction() {
 
 QuasiparticleSteppingAction::~QuasiparticleSteppingAction() {
   if (fOutputFile.is_open()) fOutputFile.close();
+  if (fQPNearGapFile.is_open()) fQPNearGapFile.close();
 }
 
 //Alternative constructor
 void QuasiparticleSteppingAction::UserSteppingAction(const G4Step* step) {
+
+  // PCE bookkeeping (independent of /g4cmp/stepOutput)
+  RecordQPNearGap(step);
 
   // /g4cmp/stepOutput false  ->  skip the (very large) QP step file. This is
   // intended for the lQPD_Nb statistics scans (10^4 events/job).
@@ -51,6 +60,71 @@ void QuasiparticleSteppingAction::UserSteppingAction(const G4Step* step) {
   //First up: do generic exporting of step information (no cuts made here)
   ExportStepInformation(step);
   return;
+}
+
+// A QP counts towards the PCE the first time (per track and event) that its
+// energy is within 10% of the gap of the superconductor while it is in a
+// "shunt" volume. The QP energy of G4CMP is measured from zero (a QP at the
+// gap has energy = gap), so the condition is  E <= (1 + 0.10) * gap.
+// The energy written is the QP energy, in the column "Energy Deposited" of the
+// hits-file format, to the file "QP" + <name of the hits file>
+// (Hits_X.txt -> QPHits_X.txt).
+void QuasiparticleSteppingAction::RecordQPNearGap(const G4Step* step) {
+  const G4double nearGapFraction = 0.10;
+
+  const G4Track* track = step->GetTrack();
+  if (track->GetDefinition() != G4CMPBogoliubovQP::Definition()) return;
+
+  // The step happens in the pre-step volume (the post-step volume is the next
+  // one when the step ends on a boundary)
+  const G4StepPoint* preSP = step->GetPreStepPoint();
+  const G4StepPoint* postSP = step->GetPostStepPoint();
+  const G4VPhysicalVolume* pv = preSP->GetPhysicalVolume();
+  if (!pv || pv->GetName().find("shunt") == std::string::npos) return;
+
+  const G4LatticePhysical* lattice =
+    G4LatticeManager::GetLatticeManager()->GetLattice(pv);
+  if (!lattice) return;
+  const G4double limit = (1. + nearGapFraction) * lattice->GetSCDelta0();
+
+  // Energy before the step (covers a QP born, or killed, near the gap), else
+  // after the step (covers a QP that radiated down to the gap)
+  G4double energy = preSP->GetKineticEnergy();
+  if (energy > limit) energy = postSP->GetKineticEnergy();
+  if (energy <= 0. || energy > limit) return;
+
+  G4RunManager* runMan = G4RunManager::GetRunManager();
+  const G4int runNo = runMan->GetCurrentRun()->GetRunID();
+  const G4int eventNo = runMan->GetCurrentEvent()->GetEventID();
+  if (runNo != fQPCountedRun || eventNo != fQPCountedEvent) {
+    fQPCounted.clear();
+    fQPCountedRun = runNo;
+    fQPCountedEvent = eventNo;
+  }
+  if (!fQPCounted.insert(track->GetTrackID()).second) return;
+
+  if (!fQPNearGapFile.is_open()) {
+    G4String name = QuasiparticleConfigManager::GetHitOutput();
+    const size_t slash = name.rfind('/');
+    name.insert(slash == std::string::npos ? 0 : slash + 1, "QP");
+    fQPNearGapFile.open(name, std::ios::trunc);
+    fQPNearGapFile << "Run ID,Event ID,Track ID,Particle Name,Start Energy [eV],"
+                   << "Start X [mm],Start Y [mm],Start Z [mm],Start Time [ns],"
+                   << "Energy Deposited [eV],Track Weight,End X [mm],End Y [mm],"
+                   << "End Z [mm],Final Time [ns]\n";
+  }
+
+  const G4ThreeVector& a = preSP->GetPosition();
+  const G4ThreeVector& b = postSP->GetPosition();
+  fQPNearGapFile << runNo << ' ' << eventNo << ' ' << track->GetTrackID() << ' '
+                 << track->GetParticleDefinition()->GetParticleName() << ' '
+                 << preSP->GetKineticEnergy()/CLHEP::eV << ' '
+                 << a.x()/CLHEP::mm << ' ' << a.y()/CLHEP::mm << ' '
+                 << a.z()/CLHEP::mm << ' ' << preSP->GetGlobalTime()/CLHEP::ns << ' '
+                 << energy/CLHEP::eV << ' ' << track->GetWeight() << ' '
+                 << b.x()/CLHEP::mm << ' ' << b.y()/CLHEP::mm << ' '
+                 << b.z()/CLHEP::mm << ' ' << postSP->GetGlobalTime()/CLHEP::ns
+                 << '\n';
 }
 
 // Do a set of queries of information to test for anharmonic decay
