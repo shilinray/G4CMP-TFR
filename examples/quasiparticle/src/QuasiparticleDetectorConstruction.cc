@@ -65,6 +65,7 @@
 #include "G4PhysicalVolumeStore.hh"
 #include "G4RunManager.hh"
 #include "G4SDManager.hh"
+#include "G4ScaledSolid.hh"
 #include "G4SolidStore.hh"
 #include "G4SystemOfUnits.hh"
 #include "G4UserLimits.hh"
@@ -424,8 +425,10 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
   G4VSolid* sensor_solid = sensor->GetSolid();
 
   auto kidFeedline = CADMesh::TessellatedMesh::FromSTL(stlDir + "/OW200127_11/OW200127_2.STL");
-  kidFeedline->SetScale(1e-3 / 25.4); // corrects accidental um-to-inches (not mm) export
-  G4VSolid* kidFeedline_solid = kidFeedline->GetSolid();
+  kidFeedline->SetScale(1e-3 / 25.4); // corrects accidental um-to-inches (not mm) export of x and y
+  // The same scale also shrinks z (0.03 -> 1.2 nm); the z of this file is the
+  // film thickness in um like in the other two parts, so undo it for z: 30 nm
+  G4VSolid* kidFeedline_solid = new G4ScaledSolid("kidFeedline_scaled", kidFeedline->GetSolid(), G4Scale3D(1., 1., 25.4));
 
   auto otherKIDs = CADMesh::TessellatedMesh::FromSTL(stlDir + "/OW200127_11/OW200127_3.STL");
   otherKIDs->SetScale(1e-3);
@@ -454,7 +457,7 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
   const G4double targetCenterZ = siHalfZ + (overallMax.z() - overallMin.z()) / 2.0; // Bottom of OW200127 at Si surface
 
   G4ThreeVector targetCenter(targetCenterX, targetCenterY, targetCenterZ);
-  const G4ThreeVector ow200127Offset = targetCenter - stlCenter - G4ThreeVector(0, 0, 0.1 * nm); // Force 0.1 nm geometric overlap;
+  const G4ThreeVector ow200127Offset = targetCenter - stlCenter; // Films sit exactly on the Si surface (the G4CMP version forced a 0.1 nm overlap with the Si, which makes the volume navigation ambiguous at the film bottom)
 
   // Create logical volumes and place physical volumes. The sensor is
   // aluminum, the KID feedline and the other KIDs are niobium; the "shunt" in

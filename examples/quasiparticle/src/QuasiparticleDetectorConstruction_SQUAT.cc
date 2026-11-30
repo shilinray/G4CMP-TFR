@@ -526,7 +526,7 @@ void QuasiparticleDetectorConstruction::SetupGeometry()
   const G4double targetCenterZ = siHalfZ + (overallMax.z() - overallMin.z()) / 2.0; // Bottom of SQUAT at Si surface
 
   G4ThreeVector targetCenter(targetCenterX, targetCenterY, targetCenterZ);
-  const G4ThreeVector squatOffset = targetCenter - stlCenter - G4ThreeVector(0, 0, 0.1 * nm); // Force 0.1 nm geometric overlap;
+  const G4ThreeVector squatOffset = targetCenter - stlCenter; // Films sit exactly on the Si surface (the G4CMP version forced a 0.1 nm overlap with the Si, which makes the volume navigation ambiguous at the film bottom)
 
   // Create logical volumes and place physical volumes. The SQUAT is always
   // aluminum; the "shunt" in the names is what QuasiparticleSensitivity looks
