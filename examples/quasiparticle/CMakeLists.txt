@@ -59,7 +59,11 @@ endif()
 set(QUASIPARTICLE_GEOMETRY "" CACHE STRING
     "Detector geometry to build (empty = lQPD_Nb in QuasiparticleDetectorConstruction.cc)")
 
-if(QUASIPARTICLE_GEOMETRY STREQUAL "")
+# "resonator" and "lQPD_Nb" are the values of older versions of this option
+# (they can still be in the CMakeCache.txt of an existing build directory):
+# they mean the default file, src/QuasiparticleDetectorConstruction.cc
+if(QUASIPARTICLE_GEOMETRY STREQUAL "" OR QUASIPARTICLE_GEOMETRY STREQUAL "resonator"
+   OR QUASIPARTICLE_GEOMETRY STREQUAL "lQPD_Nb")
     set(quasiparticle_DETECTOR_SOURCE
         ${CMAKE_CURRENT_SOURCE_DIR}/src/QuasiparticleDetectorConstruction.cc)
 else()
