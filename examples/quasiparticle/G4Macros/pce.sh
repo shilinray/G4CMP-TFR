@@ -28,7 +28,7 @@
 
 # load SCDMS singularity image module
 
-module load scdms/V05-02
+module load scdms/V05-02 || echo "WARNING: could not load module scdms/V05-02; continuing (the container image is run by its full path)"
 module list
 
 BaseMacro="$1"
@@ -68,7 +68,7 @@ cp "$BaseMacro" "$mName"
 sed -i "s|^/g4cmp/primFileName .*|/g4cmp/primFileName ${fPrimary}|" "$mName"
 sed -i "s|^/g4cmp/hitsFileName .*|/g4cmp/hitsFileName ${fHits}|" "$mName"
 
-: "${G4EXE:=/sdf/home/s/shilin/mycode/TFR/G4CMP/examples/quasiparticle/quasiparticle-lQPD_Nb-build/g4cmpQuasiparticle}"
+: "${G4EXE:=/sdf/home/s/shilin/mycode/TFR/G4CMP/examples/quasiparticle/quasiparticle-build/g4cmpQuasiparticle}"
 
 # G4CMP environment (only set when not already set in your shell). The
 # container sets its own G4CMP library path and CrystalMaps location, and they

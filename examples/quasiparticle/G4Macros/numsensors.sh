@@ -28,7 +28,7 @@
 
 # load SCDMS singularity image module
 
-module load scdms/V05-02
+module load scdms/V05-02 || echo "WARNING: could not load module scdms/V05-02; continuing (the container image is run by its full path)"
 module list
 
 BaseMacro="numsensorsStudy.mac"
@@ -115,6 +115,7 @@ sed -i "s|^/g4cmp/primFileName.*|/g4cmp/primFileName ${fPrimary}|" "$mName"
 # win over anything exported outside, so they are set inside the container,
 # right before the program starts. Without this the program loads the
 # container's G4CMP, which lacks the TFR commands (e.g. /g4cmp/qpBounces).
+: "${G4EXE:=/sdf/home/s/shilin/mycode/TFR/G4CMP/examples/quasiparticle/quasiparticle-build/g4cmpQuasiparticle}"
 : "${G4CMPINSTALL:=/sdf/home/s/shilin/mycode/TFR/G4CMP_install/share/G4CMP}"
 : "${G4CMPLIB:=/sdf/home/s/shilin/mycode/TFR/G4CMP_install/lib}"
 : "${G4LATTICEDATA:=$G4CMPINSTALL/CrystalMaps}"
@@ -122,7 +123,7 @@ sed -i "s|^/g4cmp/primFileName.*|/g4cmp/primFileName ${fPrimary}|" "$mName"
 apptainer exec /sdf/group/supercdms/software/releases/cdmsfull_V05-02.sif \
   env LD_LIBRARY_PATH="$G4CMPLIB:$LD_LIBRARY_PATH" \
       G4LATTICEDATA="$G4LATTICEDATA" G4CMPINSTALL="$G4CMPINSTALL" \
-  /sdf/home/s/shilin/mycode/TFR/G4CMP/examples/quasiparticle/quasiparticle-lQPD_Nb-build/g4cmpQuasiparticle "$mName" 2>&1 | tee "$logFile"
+  "$G4EXE" "$mName" 2>&1 | tee "$logFile"
 
 # Every geometry prints "SR--<device> (TFR)" when it is constructed
 device=$(grep -o "SR--[A-Za-z0-9_]* (TFR)" "$logFile" | head -1 | sed 's/SR--\([A-Za-z0-9_]*\) (TFR)/\1/')
