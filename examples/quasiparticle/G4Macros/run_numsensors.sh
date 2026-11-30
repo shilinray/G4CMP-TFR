@@ -14,7 +14,8 @@
 # 0.5 cm / sqrt(numsensors) and the metal has to fit on the chip:
 #   lQPD:  the pattern reaches 0.99 mm from the feedline (y) and 0.37 mm in x,
 #          so numsensors <= 25
-#   SQUAT: the STL parts reach 0.31 mm from the chip centre, so numsensors <= 260
+#   SQUAT, SQUATprim (same pattern, STL / analytic solids): the pattern reaches
+#          0.31 mm from the chip centre, so numsensors <= 260
 # The geometry is read from the source file that gets compiled
 # (src/QuasiparticleDetectorConstruction.cc, the "SR--<device>" log text), so
 # run this after you have copied the geometry you want there (and built it).
@@ -27,9 +28,9 @@ src_file="$(dirname "$0")/../src/QuasiparticleDetectorConstruction.cc"
 device=$(grep -o 'SR--[A-Za-z0-9_]*' "$src_file" 2>/dev/null | head -1 | sed 's/SR--//')
 case "$device" in
     lQPD)  numsensors="1 2 5 10 20" ;;
-    SQUAT) numsensors="1 2 5 10 20 40 60 80 100 125 150 175 200 250" ;;
+    SQUAT|SQUATprim) numsensors="1 2 5 10 20 40 60 80 100 125 150 175 200 250" ;;
     *)
-        echo "src/QuasiparticleDetectorConstruction.cc is the '${device:-unknown}' geometry, not SQUAT or lQPD. Copy the one you want there, build it, and run again."
+        echo "src/QuasiparticleDetectorConstruction.cc is the '${device:-unknown}' geometry, not SQUAT, SQUATprim or lQPD. Copy the one you want there, build it, and run again."
         exit 1
         ;;
 esac

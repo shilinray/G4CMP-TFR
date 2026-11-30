@@ -24,7 +24,7 @@
 // first argument, else the environment variable G4CMP_DATA_DIR, else the
 // cluster path above. Expected layout:
 //   <data>/261129_run_mems_2CM5G/MEMS_2CM5G_SW|PF/Hits_ix<i>_iy<j>.txt
-//   <data>/261129_run_numsensors_TFR/SQUAT_Al_Nb_PF|lQPD_Al_Nb_PF/Hits_Al100_ns<N>.txt
+//   <data>/261129_run_numsensors_TFR/SQUAT_Al_Nb_PF|lQPD_Al_Nb_PF/Hits_Al200_ns<N>.txt
 //   <data>/261129_run_pce/PCE_OW11/Hits_OW11.txt
 //   <data>/261129_run_pce/PCE_KID/Hits_80KID.txt, Hits_140KID.txt
 // (each with the matching Primary_*.txt).
@@ -269,7 +269,7 @@ void Mems_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_plots",
 void NumSensors_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_plots")
 {
   using namespace PCEAnalysis;
-  const int al = 100;	// Al_z of run_numsensors.sh (part of the file names)
+  const int al = 200;	// Al_z of run_numsensors.sh (part of the file names)
   const std::vector<int> numSensors = {1, 2, 5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100,
                                        125, 150, 175, 200, 225, 250, 275, 300, 330, 360, 390, 420};
   const std::string baseRunDir = ResolveDataRoot(dataRoot) + "/261129_run_numsensors_TFR";
@@ -281,6 +281,7 @@ void NumSensors_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_pl
   };
   const std::vector<Config> configs = {
     {"SQUAT_Al_Nb_PF", "SQUAT (polished-face loss)", kBlue + 1},
+    {"SQUATprim_Al_Nb_PF", "SQUAT analytic (polished-face loss)", kGreen + 2},
     {"lQPD_Al_Nb_PF", "lQPD (polished-face loss)", kRed + 1},
   };
 

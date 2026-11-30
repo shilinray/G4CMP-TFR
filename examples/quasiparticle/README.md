@@ -666,6 +666,7 @@ cmake -DCMAKE_INSTALL_PREFIX=/path/to/quasiparticle-<name>-install -DCMAKE_CXX_S
 | `lQPD` | `..._lQPD.cc` | lQPD, no Nb backplane |
 | `sQPD` | `..._sQPD.cc` | sQPD on a Ge crystal (straight side-ground bridge, 50 um absorber) |
 | `SQUAT` | `..._SQUAT.cc` | SQUAT from the STL files in `examples/single_squat`, plus feedline and ground planes |
+| `SQUATprim` | `..._SQUATprim.cc` | Same SQUAT built like lQPD from `G4Box`/`G4ExtrudedSolid` films (outlines taken from the STL files, no STL read at run time, films touch exactly, no overlapping volumes; the 5x5 um holes of the absorbers and the trap tip disks are not modelled, see the file header) |
 | `OW11` | `..._OW11.cc` | OW200127_11 KID (STL files in `OW200127_11`) |
 | `2CM5G` | `RISQTutorialDetectorConstruction.cc` | 2CM5G KID (STL files in `examples/2CM5G`) |
 | `140KID`, `80KID` | `..._140KID.cc`, `..._80KID.cc` | 1.5 inch radius circular wafer with KIDs (STL files in `140KID`, `80KID`) |

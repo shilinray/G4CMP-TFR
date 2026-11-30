@@ -53,7 +53,7 @@ endif()
 # in the library:
 #   (empty, default): src/QuasiparticleDetectorConstruction.cc (lQPD_Nb)
 #   <name>           : src/QuasiparticleDetectorConstruction_<name>.cc, with
-#                      <name> one of lQPD, sQPD, SQUAT, OW11, 2CM5G, 140KID,
+#                      <name> one of lQPD, sQPD, SQUAT, SQUATprim, OW11, 2CM5G, 140KID,
 #                      80KID or og (the resonator chip)
 # Usage:  cmake -DQUASIPARTICLE_GEOMETRY=SQUAT ...
 set(QUASIPARTICLE_GEOMETRY "" CACHE STRING

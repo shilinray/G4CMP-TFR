@@ -127,9 +127,9 @@ apptainer exec /sdf/group/supercdms/software/releases/cdmsfull_V05-02.sif \
 
 # Every geometry prints "SR--<device> (TFR)" when it is constructed
 device=$(grep -o "SR--[A-Za-z0-9_]* (TFR)" "$logFile" | head -1 | sed 's/SR--\([A-Za-z0-9_]*\) (TFR)/\1/')
-if [ "$device" != "SQUAT" ] && [ "$device" != "lQPD" ]
+if [ "$device" != "SQUAT" ] && [ "$device" != "SQUATprim" ] && [ "$device" != "lQPD" ]
 then
-    echo "WARNING: the program was built from '${device:-an unknown}' geometry, not SQUAT or lQPD. The results stay in $work_dir"
+    echo "WARNING: the program was built from '${device:-an unknown}' geometry, not SQUAT, SQUATprim or lQPD. The results stay in $work_dir"
     exit
 fi
 
