@@ -24,3 +24,8 @@ epositions.txt
 # ignore in-source build/install directories
 build/
 install/
+# ignore per-example build/install directories (e.g. quasiparticle-build/)
+*-build/
+*-install/
+# ignore the QP step output written by the quasiparticle example
+QuasiparticleStepInformationFile.txt
