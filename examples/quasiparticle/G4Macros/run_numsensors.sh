@@ -10,7 +10,7 @@
 # Al_z / Nb_z set the thickness of the feedline and ground planes (SQUAT) or of
 # the pattern (lQPD); the SQUAT STL parts keep the thickness of the STL files.
 
-Al_z="100"
+Al_z="200"
 Nb_z="20"
 Al_bools="false"
 numsensors="1 2 5 10 20 40 60 80 100 125 150 175 200 250 300 420"
