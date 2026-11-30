@@ -1,10 +1,10 @@
 #!/bin/bash
 
-#SBATCH --partition=roma
-#SBATCH --account=supercdms:analysis
+#SBATCH --partition=torino
+#SBATCH --account=supercdms:jupyter
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem-per-cpu=4096
+#SBATCH --mem-per-cpu=2048
 #SBATCH --time=0-02:00:00
 #SBATCH --gpus 0
 

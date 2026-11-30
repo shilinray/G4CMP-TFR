@@ -18,7 +18,7 @@
 # fixed (2).
 #------------------------------------------
 
-/run/numberOfThreads 14
+/run/numberOfThreads 1
 
 /g4cmp/phononBounces 1000000
 # Maximum number of BogoliubovQP boundary bounces (same value as the other TFR

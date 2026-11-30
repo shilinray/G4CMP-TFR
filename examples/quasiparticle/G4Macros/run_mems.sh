@@ -4,7 +4,7 @@
 # have been built from that geometry (rename
 # QuasiparticleDetectorConstruction_2CM5G.cc to
 # QuasiparticleDetectorConstruction.cc and make).
-grid_size=25  # number of points along each axis (grid_size x grid_size total)
+grid_size=15  # number of points along each axis (grid_size x grid_size total)
 
 grid_indices=$(seq 0 $((grid_size - 1)))
 

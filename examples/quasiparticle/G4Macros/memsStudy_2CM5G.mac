@@ -10,12 +10,12 @@
 #   pAbsProbSideWallSi, pAbsProbPolishedWallSi   the wall losses (any value)
 #   primFileName, hitsFileName        the output files
 #
-# 10000 4 meV longitudinal phonons are created at the grid point, in random
+# 1000 4 meV longitudinal phonons are created at the grid point, in random
 # directions. The film thickness is the one of the STL files, so there are no
 # Al or film thickness commands.
 #------------------------------------------
 
-/run/numberOfThreads 14
+/run/numberOfThreads 1
 
 /g4cmp/phononBounces 1000000
 # Maximum number of BogoliubovQP boundary bounces (same value as the other TFR
@@ -61,4 +61,4 @@
 #Select energies
 /gps/ene/type Mono
 /gps/energy 0.004 eV 
-/run/beamOn 5000
+/run/beamOn 1000

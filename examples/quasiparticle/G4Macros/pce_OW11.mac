@@ -28,7 +28,7 @@
 # STL files are read from ../../OW200127_11 (or $G4CMP_STL_DIR/OW200127_11).
 #------------------------------------------
 
-/run/numberOfThreads 14
+/run/numberOfThreads 1
 
 /g4cmp/phononBounces 1000000
 /g4cmp/qpBounces 1000000000
@@ -79,4 +79,4 @@
 /gps/ene/type Mono
 /gps/energy 0.004 eV
 
-/run/beamOn 10000
+/run/beamOn 25000
