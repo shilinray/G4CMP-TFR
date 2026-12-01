@@ -336,11 +336,16 @@ void NumSensors_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_pl
     std::string directory;
     std::string label;
     Color_t color;
+    double patternArea_mm2;	// > 0: the split plot uses the surface coverage as x axis
   };
+  // Footprint of the lQPD measured from the geometry code (feedline to the
+  // bottom of the absorber, without the full-width ground plane strip):
+  // 0.740 mm (x) x 0.992 mm (y)
+  const double lQPDArea_mm2 = 0.740 * 0.992;
   const std::vector<Config> configs = {
-    {"SQUAT_Al_Nb_PF", "SQUAT (polished-face loss)", kBlue + 1},
-    {"SQUATprim_Al_Nb_PF", "SQUAT analytic (polished-face loss)", kGreen + 2},
-    {"lQPD_Al_Nb_PF", "lQPD (polished-face loss)", kRed + 1},
+    {"SQUAT_Al_Nb_PF", "SQUAT (polished-face loss)", kBlue + 1, 0.},
+    {"SQUATprim_Al_Nb_PF", "SQUAT analytic (polished-face loss)", kGreen + 2, 0.},
+    {"lQPD_Al_Nb_PF", "lQPD (polished-face loss)", kRed + 1, lQPDArea_mm2},
   };
 
   // Resolution on the energy absorbed by a single sensor [eV]: 100 meV to 1 eV in 200 meV steps
@@ -396,10 +401,20 @@ void NumSensors_PCEStudy(std::string dataRoot = "", std::string outDir = "PCE_pl
                  << pcesRecomb[i] << "\t" << pcesOther[i] << "\n";
       }
     }
-    SaveSplitPlot(outDir, "PCE_RecombSplit_" + config.directory,
-                  "PCE from recombination phonons vs the rest (" + config.label +
-                  ");Number of sensors;PCE [%]",
-                  sensors, pces, pcesRecomb, pcesOther);
+    if (config.patternArea_mm2 > 0.) {
+      // Surface coverage [%] = pattern area / chip area, chip area = 100 mm^2 / ns
+      std::vector<double> coverage;
+      for (double ns : sensors) coverage.push_back(100. * config.patternArea_mm2 * ns / 100.);
+      SaveSplitPlot(outDir, "PCE_RecombSplit_" + config.directory,
+                    "Energy Collection Efficiency for Large Absorber QPD"
+                    ";Surface coverage [%];Energy Collection Efficiency [%]",
+                    coverage, pces, pcesRecomb, pcesOther);
+    } else {
+      SaveSplitPlot(outDir, "PCE_RecombSplit_" + config.directory,
+                    "PCE from recombination phonons vs the rest (" + config.label +
+                    ");Number of sensors;PCE [%]",
+                    sensors, pces, pcesRecomb, pcesOther);
+    }
 
     TGraph* g_ns = new TGraph((int)sensors.size(), sensors.data(), pces.data());
     g_ns->SetName(TString::Format("g_pce_vs_ns_%s", config.directory.c_str()));
